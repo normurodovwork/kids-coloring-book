@@ -2,7 +2,8 @@
   'use strict';
 
   const CANVAS_SIZE = 1024;
-  const MAX_HISTORY = 25;
+  const MAX_HISTORY = 16;
+  const MAX_RAM_SAVED_PAGES = 3;
   const DB_NAME = 'KidsColoringBookDB';
   const DB_STORE = 'pages';
   const DB_GEN_STORE = 'generated';
@@ -345,16 +346,31 @@
   let persistTimer = null;
   function schedulePersistPage(pageId) {
     clearTimeout(persistTimer);
-    persistTimer = setTimeout(async () => {
-      const db = await openDb();
-      if (!db) return;
-      try {
-        const dataUrl = colorCanvas.toDataURL('image/png');
-        const tx = db.transaction(DB_STORE, 'readwrite');
-        tx.objectStore(DB_STORE).put(dataUrl, pageId);
-        state.persistedIds.add(pageId);
-      } catch (_) {}
-    }, 350);
+    persistTimer = setTimeout(() => {
+      // Async toBlob avoids blocking the main UI thread on mobile devices
+      colorCanvas.toBlob(async blob => {
+        if (!blob) return;
+        const db = await openDb();
+        if (!db) return;
+        try {
+          const tx = db.transaction(DB_STORE, 'readwrite');
+          tx.objectStore(DB_STORE).put(blob, pageId);
+          state.persistedIds.add(pageId);
+        } catch (_) {}
+      }, 'image/png');
+    }, 650);
+  }
+
+  function cachePageInRam(pageId, imageData) {
+    // Small LRU cache so uncompressed 4MB ImageData snapshots never bloat mobile RAM
+    if (state.savedPages.has(pageId)) {
+      state.savedPages.delete(pageId);
+    }
+    state.savedPages.set(pageId, imageData);
+    while (state.savedPages.size > MAX_RAM_SAVED_PAGES) {
+      const oldestKey = state.savedPages.keys().next().value;
+      state.savedPages.delete(oldestKey);
+    }
   }
 
   async function deletePersistedPage(pageId) {
@@ -643,7 +659,7 @@
       state.history.shift();
     }
     state.historyIndex = state.history.length - 1;
-    state.savedPages.set(state.currentPageId, snap);
+    cachePageInRam(state.currentPageId, snap);
     updateHistoryButtons();
     if (shouldPersist) {
       schedulePersistPage(state.currentPageId);
@@ -660,7 +676,7 @@
     state.historyIndex--;
     const snap = state.history[state.historyIndex];
     colorCtx.putImageData(snap, 0, 0);
-    state.savedPages.set(state.currentPageId, snap);
+    cachePageInRam(state.currentPageId, snap);
     schedulePersistPage(state.currentPageId);
     updateHistoryButtons();
     playTone(390, 0.07, 'sine', 0.06, 300);
@@ -671,7 +687,7 @@
     state.historyIndex++;
     const snap = state.history[state.historyIndex];
     colorCtx.putImageData(snap, 0, 0);
-    state.savedPages.set(state.currentPageId, snap);
+    cachePageInRam(state.currentPageId, snap);
     schedulePersistPage(state.currentPageId);
     updateHistoryButtons();
     playTone(440, 0.07, 'sine', 0.06, 560);
@@ -694,23 +710,27 @@
       return;
     }
 
-    const persistedDataUrl = await loadPersistedPage(pageId);
-    if (persistedDataUrl) {
+    const persisted = await loadPersistedPage(pageId);
+    if (persisted) {
+      const isBlob = persisted instanceof Blob;
+      const srcUrl = isBlob ? URL.createObjectURL(persisted) : persisted;
       await new Promise(resolve => {
         const savedImg = new Image();
         savedImg.onload = () => {
           fillWhiteBackground();
           colorCtx.drawImage(savedImg, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          if (isBlob) URL.revokeObjectURL(srcUrl);
           resolve();
         };
         savedImg.onerror = () => {
           fillWhiteBackground();
+          if (isBlob) URL.revokeObjectURL(srcUrl);
           resolve();
         };
-        savedImg.src = persistedDataUrl;
+        savedImg.src = srcUrl;
       });
       const snap = colorCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      state.savedPages.set(pageId, snap);
+      cachePageInRam(pageId, snap);
       state.history = [snap];
       state.historyIndex = 0;
     } else {
@@ -1120,7 +1140,12 @@
     ctx.closePath();
   }
 
-  function createPatternFillTile(patternType, baseColor) {
+  const patternTileCache = new Map();
+
+  function createPatternFillTile(patternType) {
+    if (patternTileCache.has(patternType)) {
+      return patternTileCache.get(patternType);
+    }
     const tile = document.createElement('canvas');
     const s = 48;
     tile.width = s;
@@ -1151,6 +1176,7 @@
       tctx.moveTo(36, 60); tctx.lineTo(60, 36);
       tctx.stroke();
     }
+    patternTileCache.set(patternType, tile);
     return tile;
   }
 
@@ -1246,6 +1272,7 @@
 
     let sp = 0;
     floodStack[sp++] = startIdx;
+    let minX = CANVAS_SIZE, maxX = 0, minY = CANVAS_SIZE, maxY = 0;
 
     while (sp > 0) {
       const idx = floodStack[--sp];
@@ -1273,6 +1300,11 @@
         data[off + 2] = fb;
         data[off + 3] = 255;
 
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+
         if (y > 0) {
           const upIdx = cIdx - CANVAS_SIZE;
           const upMatch = canFill(upIdx);
@@ -1298,9 +1330,15 @@
       }
     }
 
-    for (let y = 1; y < CANVAS_SIZE - 1; y++) {
+    // Dilation only inside the filled region's bounding box (up to 20x faster on small details!)
+    const yStart = Math.max(1, minY - 1);
+    const yEnd = Math.min(CANVAS_SIZE - 2, maxY + 1);
+    const xStart = Math.max(1, minX - 1);
+    const xEnd = Math.min(CANVAS_SIZE - 2, maxX + 1);
+
+    for (let y = yStart; y <= yEnd; y++) {
       const row = y * CANVAS_SIZE;
-      for (let x = 1; x < CANVAS_SIZE - 1; x++) {
+      for (let x = xStart; x <= xEnd; x++) {
         const idx = row + x;
         if (
           mask[idx] === 1 &&
@@ -1613,6 +1651,19 @@
     ctx.restore();
   }
 
+  let neonRafId = 0;
+  function scheduleNeonRender() {
+    if (neonRafId) return;
+    neonRafId = requestAnimationFrame(() => {
+      neonRafId = 0;
+      if (!state.isDrawing || state.tool !== 'neon') return;
+      strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      renderNeonPath(strokeCtx, state.neonPoints, state.brushSize);
+      if (state.hasActiveRegionMask) {
+        applyRegionClipToStroke();
+      }
+    });
+  }
   function renderToolSegment(ctx, p1, p2) {
     if (state.tool === 'marker') {
       const style =
@@ -1635,9 +1686,7 @@
     } else if (state.tool === 'spray') {
       drawSpraySegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(5));
     } else if (state.tool === 'neon') {
-      // Rendered as one continuous glowing tube on strokeCanvas
-      strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      renderNeonPath(strokeCtx, state.neonPoints, state.brushSize);
+      scheduleNeonRender();
     } else if (state.tool === 'mirror') {
       const style =
         state.color === GRADIENT_COLOR && state.activeGradient
@@ -1701,6 +1750,15 @@
   function cancelActiveStroke(rollbackCanvas = false) {
     clearPendingTouch();
     if (!state.isDrawing) return;
+    if (neonRafId) {
+      cancelAnimationFrame(neonRafId);
+      neonRafId = 0;
+    }
+    if (state.tool === 'neon' && state.neonPoints.length) {
+      strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      renderNeonPath(strokeCtx, state.neonPoints, state.brushSize);
+      if (state.hasActiveRegionMask) applyRegionClipToStroke();
+    }
     state.isDrawing = false;
     state.lastPt = null;
     state.neonPoints = [];
@@ -1873,7 +1931,7 @@
     const prev = state.lastPt || pt;
 
     if (state.tool === 'neon') {
-      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2) return;
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 4) return;
       state.neonPoints.push(pt);
     }
 
@@ -1918,6 +1976,15 @@
     }
 
     if (!state.isDrawing) return;
+    if (neonRafId) {
+      cancelAnimationFrame(neonRafId);
+      neonRafId = 0;
+    }
+    if (state.tool === 'neon' && state.neonPoints.length) {
+      strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      renderNeonPath(strokeCtx, state.neonPoints, state.brushSize);
+      if (state.hasActiveRegionMask) applyRegionClipToStroke();
+    }
     state.isDrawing = false;
     state.lastPt = null;
     state.neonPoints = [];
@@ -2269,11 +2336,20 @@
       tmp.getContext('2d').putImageData(state.savedPages.get(page.id), 0, 0);
       octx.drawImage(tmp, 0, 0, 256, 256);
     } else if (dataUrl) {
+      const isBlob = dataUrl instanceof Blob;
+      const srcUrl = isBlob ? URL.createObjectURL(dataUrl) : dataUrl;
       await new Promise(resolve => {
         const img = new Image();
-        img.onload = () => { octx.drawImage(img, 0, 0, 256, 256); resolve(); };
-        img.onerror = resolve;
-        img.src = dataUrl;
+        img.onload = () => {
+          octx.drawImage(img, 0, 0, 256, 256);
+          if (isBlob) URL.revokeObjectURL(srcUrl);
+          resolve();
+        };
+        img.onerror = () => {
+          if (isBlob) URL.revokeObjectURL(srcUrl);
+          resolve();
+        };
+        img.src = srcUrl;
       });
     }
 
