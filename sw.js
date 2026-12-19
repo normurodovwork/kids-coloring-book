@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kids-coloring-book-v2';
+const CACHE_NAME = 'kids-coloring-book-v3';
 
 const PRECACHE_ASSETS = [
   './',

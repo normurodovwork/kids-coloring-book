@@ -445,13 +445,120 @@
     osc.stop(now + duration);
   }
 
+  // Warm musical xylophone scale (C Major / Pentatonic-friendly notes in Hz)
+  const XYLOPHONE_NOTES = [
+    523.25, // C5 (До)
+    587.33, // D5 (Ре)
+    659.25, // E5 (Ми)
+    698.46, // F5 (Фа)
+    783.99, // G5 (Соль)
+    880.00, // A5 (Ля)
+    987.77, // B5 (Си)
+    1046.50, // C6 (До2)
+    1174.66, // D6 (Ре2)
+    1318.51, // E6 (Ми2)
+  ];
+
+  function playXylophoneNote(freq, volume = 0.09, duration = 0.30) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Warm marimba/xylophone fundamental + gentle shimmer overtone
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    const gain2 = ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    gain1.gain.setValueAtTime(0.001, now);
+    gain1.gain.linearRampToValueAtTime(volume, now + 0.008);
+    gain1.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, now);
+    gain2.gain.setValueAtTime(0.001, now);
+    gain2.gain.linearRampToValueAtTime(volume * 0.22, now + 0.006);
+    gain2.gain.exponentialRampToValueAtTime(0.0005, now + duration * 0.45);
+
+    osc1.connect(gain1);
+    osc2.connect(gain2);
+    gain1.connect(ctx.destination);
+    gain2.connect(ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + duration + 0.02);
+    osc2.stop(now + duration * 0.5 + 0.02);
+  }
+
+  function getNoteForHex(hex) {
+    if (!hex || hex === '#FFFFFF') return XYLOPHONE_NOTES[7];
+    const [r, g, b] = hexToRgb(hex);
+    const { h, s } = rgbToHsv(r, g, b);
+    if (s < 0.12) return XYLOPHONE_NOTES[0];
+    const idx = Math.floor((h / 360) * XYLOPHONE_NOTES.length) % XYLOPHONE_NOTES.length;
+    return XYLOPHONE_NOTES[idx];
+  }
+
+  function playColorNote(colorOrToken = state.color, volume = 0.085) {
+    if (colorOrToken === RAINBOW_COLOR) {
+      // Magical rainbow arpeggio
+      [0, 2, 4, 7].forEach((nIdx, i) => {
+        setTimeout(() => playXylophoneNote(XYLOPHONE_NOTES[nIdx], volume * 0.85, 0.24), i * 55);
+      });
+      return;
+    }
+    if (colorOrToken === GRADIENT_COLOR && state.activeGradient) {
+      const f1 = getNoteForHex(state.activeGradient.c1);
+      const f2 = getNoteForHex(state.activeGradient.c2);
+      playXylophoneNote(f1, volume * 0.85, 0.28);
+      setTimeout(() => playXylophoneNote(f2 === f1 ? f2 * 1.25 : f2, volume * 0.75, 0.28), 65);
+      return;
+    }
+    playXylophoneNote(getNoteForHex(colorOrToken), volume, 0.30);
+  }
+
+  let lastPaintNoteTime = 0;
+  let paintNoteStep = 0;
+  function playPaintMelodyNote(pt) {
+    const now = performance.now();
+    if (now - lastPaintNoteTime < 145) return;
+    lastPaintNoteTime = now;
+
+    if (state.color === RAINBOW_COLOR) {
+      const pentatonic = [0, 1, 2, 4, 5, 7, 8, 9];
+      const freq = XYLOPHONE_NOTES[pentatonic[paintNoteStep % pentatonic.length]];
+      paintNoteStep++;
+      playXylophoneNote(freq, 0.055, 0.22);
+      return;
+    }
+
+    const baseFreq =
+      state.color === GRADIENT_COLOR && state.activeGradient
+        ? getNoteForHex(paintNoteStep++ % 2 === 0 ? state.activeGradient.c1 : state.activeGradient.c2)
+        : getNoteForHex(state.color);
+
+    // Subtle harmonic lift based on vertical position on canvas
+    const yRatio = pt ? 1 - Math.max(0, Math.min(1, pt.y / CANVAS_SIZE)) : 0.5;
+    const harmonic = yRatio > 0.66 ? 1.25 : yRatio < 0.33 ? 0.89 : 1;
+    playXylophoneNote(baseFreq * harmonic, 0.048, 0.20);
+  }
+
   function playPop() {
     playTone(520, 0.07, 'sine', 0.08, 760);
   }
 
   function playSplash() {
-    playTone(300, 0.09, 'sine', 0.09, 620);
-    setTimeout(() => playTone(560, 0.08, 'triangle', 0.06, 840), 45);
+    const base =
+      state.color === RAINBOW_COLOR
+        ? XYLOPHONE_NOTES[4]
+        : state.color === GRADIENT_COLOR && state.activeGradient
+          ? getNoteForHex(state.activeGradient.c1)
+          : getNoteForHex(state.color);
+    playXylophoneNote(base, 0.09, 0.26);
+    setTimeout(() => playXylophoneNote(base * 1.25, 0.075, 0.28), 60);
   }
 
   function playStickerPop() {
@@ -1939,6 +2046,9 @@
     const targetCtx = useStroke ? strokeCtx : colorCtx;
 
     renderToolSegment(targetCtx, prev, pt);
+    if (state.tool !== 'eraser' && state.tool !== 'sparkle') {
+      playPaintMelodyNote(pt);
+    }
     if (useStroke && state.hasActiveRegionMask) {
       applyRegionClipToStroke();
     }
@@ -2160,7 +2270,7 @@
       }
       btn.addEventListener('click', () => {
         setGradientColor(g);
-        playPop();
+        playColorNote(GRADIENT_COLOR);
       });
       gradientGrid.appendChild(btn);
     });
@@ -2287,7 +2397,7 @@
       }
       btn.addEventListener('click', () => {
         setColor(col);
-        playPop();
+        playColorNote(col);
         if (col === RAINBOW_COLOR) {
           showToast('🌈 Выбран радужный цвет!');
         }
@@ -2312,7 +2422,7 @@
       }
       btn.addEventListener('click', () => {
         setColor(hex);
-        playPop();
+        playColorNote(hex);
       });
       recentColorsGrid.appendChild(btn);
     });
