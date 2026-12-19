@@ -200,6 +200,17 @@
 
         <div class="divider"></div>
 
+        <!-- Gradient Colors Section -->
+        <div class="gradient-section">
+          <div class="panel-subtitle-row">
+            <span class="panel-subtitle">Градиенты</span>
+            <button id="openGradientBuilderBtn" class="btn-mini-grad" type="button" title="Создать свой градиент">✨ Свой</button>
+          </div>
+          <div class="gradient-grid" id="gradientGrid" role="radiogroup" aria-label="Градиентные цвета"></div>
+        </div>
+
+        <div class="divider"></div>
+
         <!-- Fill Pattern / Style Selector -->
         <div class="pattern-section">
           <div class="panel-subtitle">Узор заливки</div>
@@ -303,6 +314,57 @@
       </div>
 
       <div class="gallery-grid" id="galleryGrid"></div>
+    </div>
+  </div>
+
+  <!-- Intuitive Gradient Builder Modal -->
+  <div id="gradientModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gradientModalTitle">
+    <div class="modal-card gradient-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="gradientModalTitle">✨ Настрой свой градиент</h2>
+          <p class="modal-desc">Выбери 2 любимых цвета и направление перелива</p>
+        </div>
+        <button class="modal-close" id="closeGradientModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="gradient-modal-body">
+        <div id="gradLivePreview" class="grad-live-preview"></div>
+
+        <div class="grad-stops-row">
+          <div class="grad-stop-box">
+            <span class="grad-stop-label">Цвет 1</span>
+            <label class="grad-color-circle-wrap" title="Выбрать первый цвет">
+              <span id="gradColor1Preview" class="grad-color-circle"></span>
+              <input id="gradColor1Input" type="color" value="#FF4D6D" />
+            </label>
+            <div class="grad-quick-dots" id="gradQuick1"></div>
+          </div>
+
+          <button id="gradSwapBtn" class="btn btn-icon grad-swap-btn" type="button" title="Поменять цвета местами">⇄</button>
+
+          <div class="grad-stop-box">
+            <span class="grad-stop-label">Цвет 2</span>
+            <label class="grad-color-circle-wrap" title="Выбрать второй цвет">
+              <span id="gradColor2Preview" class="grad-color-circle"></span>
+              <input id="gradColor2Input" type="color" value="#FFD60A" />
+            </label>
+            <div class="grad-quick-dots" id="gradQuick2"></div>
+          </div>
+        </div>
+
+        <div class="grad-dir-section">
+          <span class="grad-stop-label">Направление</span>
+          <div class="grad-dir-grid" id="gradDirGrid">
+            <button class="grad-dir-btn" data-dir="horizontal" type="button" title="Слева направо">→<span>Вбок</span></button>
+            <button class="grad-dir-btn" data-dir="vertical" type="button" title="Сверху вниз">↓<span>Вниз</span></button>
+            <button class="grad-dir-btn is-active" data-dir="diagonal" type="button" title="Наискосок">↘<span>Наискосок</span></button>
+            <button class="grad-dir-btn" data-dir="radial" type="button" title="Из центра">◉<span>Из центра</span></button>
+          </div>
+        </div>
+
+        <button id="applyGradientBtn" class="btn btn-primary btn-apply-grad" type="button">Выбрать градиент ✨</button>
+      </div>
     </div>
   </div>
 

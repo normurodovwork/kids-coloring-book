@@ -7,8 +7,25 @@
   const DB_STORE = 'pages';
   const DB_GEN_STORE = 'generated';
   const RAINBOW_COLOR = 'RAINBOW';
+  const GRADIENT_COLOR = 'GRADIENT';
 
   const STICKERS = ['⭐', '💖', '👑', '🐚', '🦋', '🌸', '🌈', '🫧', '🦄', '🐠', '☀️', '✨'];
+
+  const PRESET_GRADIENTS = [
+    { id: 'sunset', name: 'Закат', c1: '#FF5F6D', c2: '#FFC371', dir: 'diagonal' },
+    { id: 'ocean', name: 'Океан', c1: '#00C6FF', c2: '#0072FF', dir: 'diagonal' },
+    { id: 'unicorn', name: 'Единорог', c1: '#FF75C3', c2: '#7C5CFF', dir: 'diagonal' },
+    { id: 'mint', name: 'Мята', c1: '#11998E', c2: '#38EF7D', dir: 'diagonal' },
+    { id: 'candy', name: 'Конфетка', c1: '#FFD60A', c2: '#FF4D6D', dir: 'diagonal' },
+    { id: 'space', name: 'Космос', c1: '#6C63FF', c2: '#00E5FF', dir: 'radial' },
+    { id: 'berry', name: 'Клубника', c1: '#FF8FAB', c2: '#FFE5EC', dir: 'vertical' },
+    { id: 'gold', name: 'Золото', c1: '#F7971E', c2: '#FFD200', dir: 'horizontal' },
+  ];
+
+  const GRAD_QUICK_COLORS = [
+    '#FF3B5C', '#FF9F1C', '#FFD60A', '#38B000',
+    '#00BBF9', '#6C63FF', '#F15BB5', '#FFFFFF',
+  ];
 
   const COLORING_PAGES = [
     {
@@ -120,6 +137,8 @@
     tool: 'fill',
     lastDrawTool: 'brush',
     color: '#FF3B5C',
+    activeGradient: null,
+    customGradient: { id: 'custom-grad', name: 'Свой градиент', c1: '#FF4D6D', c2: '#FFD60A', dir: 'diagonal' },
     fillPattern: 'solid',
     activeSticker: STICKERS[0],
     brushSize: 24,
@@ -175,6 +194,20 @@
   const sizePresets = document.getElementById('sizePresets');
   const sizeSlider = document.getElementById('sizeSlider');
   const swatchGrid = document.getElementById('swatchGrid');
+  const gradientGrid = document.getElementById('gradientGrid');
+  const openGradientBuilderBtn = document.getElementById('openGradientBuilderBtn');
+  const gradientModal = document.getElementById('gradientModal');
+  const closeGradientModalBtn = document.getElementById('closeGradientModalBtn');
+  const gradLivePreview = document.getElementById('gradLivePreview');
+  const gradColor1Preview = document.getElementById('gradColor1Preview');
+  const gradColor2Preview = document.getElementById('gradColor2Preview');
+  const gradColor1Input = document.getElementById('gradColor1Input');
+  const gradColor2Input = document.getElementById('gradColor2Input');
+  const gradQuick1 = document.getElementById('gradQuick1');
+  const gradQuick2 = document.getElementById('gradQuick2');
+  const gradSwapBtn = document.getElementById('gradSwapBtn');
+  const gradDirGrid = document.getElementById('gradDirGrid');
+  const applyGradientBtn = document.getElementById('applyGradientBtn');
   const patternGrid = document.getElementById('patternGrid');
   const recentColorsGrid = document.getElementById('recentColorsGrid');
   const activeColorPreview = document.getElementById('activeColorPreview');
@@ -544,11 +577,43 @@
     return { h, s, v: max };
   }
 
+  function gradientToCss(g) {
+    if (g.dir === 'radial') return `radial-gradient(circle, ${g.c1}, ${g.c2})`;
+    const angle = g.dir === 'horizontal' ? '90deg' : g.dir === 'vertical' ? '180deg' : '135deg';
+    return `linear-gradient(${angle}, ${g.c1}, ${g.c2})`;
+  }
+
+  function createCanvasGradientForBox(ctx, g, x1, y1, x2, y2) {
+    let grad;
+    if (g.dir === 'radial') {
+      const cx = (x1 + x2) / 2;
+      const cy = (y1 + y2) / 2;
+      const r = Math.max(12, Math.hypot(x2 - x1, y2 - y1) / 2);
+      grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    } else if (g.dir === 'horizontal') {
+      grad = ctx.createLinearGradient(x1, y1, x2, y1);
+    } else if (g.dir === 'vertical') {
+      grad = ctx.createLinearGradient(x1, y1, x1, y2);
+    } else {
+      grad = ctx.createLinearGradient(x1, y1, x2, y2);
+    }
+    grad.addColorStop(0, g.c1);
+    grad.addColorStop(1, g.c2);
+    return grad;
+  }
+
   function getActiveStrokeColor(advanceHue = 3.5) {
     if (state.color === RAINBOW_COLOR) {
       const [r, g, b] = hsvToRgb(state.rainbowHue, 0.88, 0.98);
       state.rainbowHue = (state.rainbowHue + advanceHue) % 360;
       return rgbToHex(r, g, b);
+    }
+    if (state.color === GRADIENT_COLOR && state.activeGradient) {
+      const [r1, g1, b1] = hexToRgb(state.activeGradient.c1);
+      const [r2, g2, b2] = hexToRgb(state.activeGradient.c2);
+      const t = (Math.sin((state.rainbowHue * Math.PI) / 180) + 1) / 2;
+      state.rainbowHue = (state.rainbowHue + advanceHue * 1.4) % 360;
+      return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
     }
     return state.color;
   }
@@ -1089,9 +1154,11 @@
     patternCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
     patternCtx.save();
 
-    // Base fill: Rainbow gradient, 2-tone color gradient, or solid base color
+    // Base fill: Rainbow gradient, Custom/Preset gradient, 2-tone auto gradient, or solid base color
     if (state.color === RAINBOW_COLOR) {
       patternCtx.fillStyle = createRainbowGradient(patternCtx, minX, minY, maxX, maxY);
+    } else if (state.color === GRADIENT_COLOR && state.activeGradient) {
+      patternCtx.fillStyle = createCanvasGradientForBox(patternCtx, state.activeGradient, minX, minY, maxX, maxY);
     } else if (state.fillPattern === 'gradient') {
       const [r, g, b] = hexToRgb(state.color);
       const { h, s, v } = rgbToHsv(r, g, b);
@@ -1242,7 +1309,7 @@
 
   function performFill(x, y, clientX, clientY) {
     let ok = false;
-    if (state.color === RAINBOW_COLOR || state.fillPattern !== 'solid') {
+    if (state.color === RAINBOW_COLOR || state.color === GRADIENT_COLOR || state.fillPattern !== 'solid') {
       ok = patternOrRainbowFloodFill(x, y);
     } else {
       ok = solidFloodFill(x, y, state.color);
@@ -1419,9 +1486,17 @@
 
   function renderToolSegment(ctx, p1, p2) {
     if (state.tool === 'marker') {
-      drawRoundSegment(ctx, p1, p2, state.brushSize * 1.15, getActiveStrokeColor(4));
+      const style =
+        state.color === GRADIENT_COLOR && state.activeGradient
+          ? createCanvasGradientForBox(ctx, state.activeGradient, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+          : getActiveStrokeColor(4);
+      drawRoundSegment(ctx, p1, p2, state.brushSize * 1.15, style);
     } else if (state.tool === 'brush') {
-      drawRoundSegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(4));
+      const style =
+        state.color === GRADIENT_COLOR && state.activeGradient
+          ? createCanvasGradientForBox(ctx, state.activeGradient, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+          : getActiveStrokeColor(4);
+      drawRoundSegment(ctx, p1, p2, state.brushSize, style);
     } else if (state.tool === 'eraser') {
       drawRoundSegment(ctx, p1, p2, state.brushSize * 1.25, '#FFFFFF');
     } else if (state.tool === 'crayon') {
@@ -1611,9 +1686,11 @@
   // ==================== UI RENDERING ====================
   function setColor(hex, saveRecent = false) {
     const isRainbow = hex === RAINBOW_COLOR;
+    state.activeGradient = null;
     state.color = isRainbow ? RAINBOW_COLOR : hex.toUpperCase();
 
     activeColorPreview.classList.toggle('is-rainbow', isRainbow);
+    activeColorPreview.style.background = '';
     activeColorPreview.style.backgroundColor = isRainbow ? '' : state.color;
 
     if (state.tool === 'eraser' || state.tool === 'eyedropper' || state.tool === 'sticker') {
@@ -1623,10 +1700,93 @@
     document.querySelectorAll('.swatch').forEach(el => {
       el.classList.toggle('is-active', el.dataset.color.toUpperCase() === state.color);
     });
+    document.querySelectorAll('.grad-swatch').forEach(el => el.classList.remove('is-active'));
 
     if (saveRecent && !isRainbow) {
       addRecentColor(state.color);
     }
+  }
+
+  function setGradientColor(grad) {
+    state.activeGradient = { ...grad };
+    state.color = GRADIENT_COLOR;
+
+    activeColorPreview.classList.remove('is-rainbow');
+    activeColorPreview.style.backgroundColor = '';
+    activeColorPreview.style.background = gradientToCss(grad);
+
+    if (state.tool === 'eraser' || state.tool === 'eyedropper' || state.tool === 'sticker') {
+      selectTool(state.lastDrawTool || 'brush');
+    }
+
+    document.querySelectorAll('.swatch').forEach(el => el.classList.remove('is-active'));
+    document.querySelectorAll('.grad-swatch').forEach(el => {
+      el.classList.toggle('is-active', el.dataset.gradId === grad.id);
+    });
+  }
+
+  function renderGradients() {
+    gradientGrid.innerHTML = '';
+    PRESET_GRADIENTS.forEach(g => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'grad-swatch';
+      btn.dataset.gradId = g.id;
+      btn.style.background = gradientToCss(g);
+      btn.title = `Градиент: ${g.name}`;
+      btn.setAttribute('aria-label', `Градиент ${g.name}`);
+      if (state.activeGradient && state.activeGradient.id === g.id) {
+        btn.classList.add('is-active');
+      }
+      btn.addEventListener('click', () => {
+        setGradientColor(g);
+        playPop();
+      });
+      gradientGrid.appendChild(btn);
+    });
+  }
+
+  function syncGradientBuilderUI() {
+    const g = state.customGradient;
+    gradLivePreview.style.background = gradientToCss(g);
+    gradColor1Preview.style.backgroundColor = g.c1;
+    gradColor2Preview.style.backgroundColor = g.c2;
+    gradColor1Input.value = g.c1.toLowerCase();
+    gradColor2Input.value = g.c2.toLowerCase();
+    gradDirGrid.querySelectorAll('.grad-dir-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.dir === g.dir);
+    });
+  }
+
+  function initGradientBuilderQuickDots() {
+    [
+      { container: gradQuick1, key: 'c1' },
+      { container: gradQuick2, key: 'c2' },
+    ].forEach(({ container, key }) => {
+      container.innerHTML = '';
+      GRAD_QUICK_COLORS.forEach(hex => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'grad-mini-dot';
+        dot.style.backgroundColor = hex;
+        dot.title = hex;
+        dot.addEventListener('click', () => {
+          state.customGradient[key] = hex;
+          syncGradientBuilderUI();
+          playPop();
+        });
+        container.appendChild(dot);
+      });
+    });
+  }
+
+  function openGradientBuilder() {
+    if (state.activeGradient) {
+      state.customGradient = { ...state.activeGradient, id: 'custom-grad', name: 'Свой градиент' };
+    }
+    syncGradientBuilderUI();
+    gradientModal.classList.remove('hidden');
+    playPop();
   }
 
   function selectTool(tool) {
@@ -1892,7 +2052,12 @@
   }
 
   function openColorPicker() {
-    const seedHex = state.color === RAINBOW_COLOR ? '#FF3B5C' : state.color;
+    const seedHex =
+      state.color === RAINBOW_COLOR
+        ? '#FF3B5C'
+        : state.color === GRADIENT_COLOR && state.activeGradient
+          ? state.activeGradient.c1
+          : state.color;
     const [r, g, b] = hexToRgb(seedHex);
     state.pickerHsv = rgbToHsv(r, g, b);
     drawHueBar();
@@ -2140,6 +2305,47 @@
     playPop();
   });
 
+  // Gradient Builder Modal
+  openGradientBuilderBtn.addEventListener('click', openGradientBuilder);
+  closeGradientModalBtn.addEventListener('click', () => gradientModal.classList.add('hidden'));
+  gradientModal.addEventListener('click', e => {
+    if (e.target === gradientModal) gradientModal.classList.add('hidden');
+  });
+  gradColor1Input.addEventListener('input', () => {
+    state.customGradient.c1 = gradColor1Input.value.toUpperCase();
+    syncGradientBuilderUI();
+  });
+  gradColor2Input.addEventListener('input', () => {
+    state.customGradient.c2 = gradColor2Input.value.toUpperCase();
+    syncGradientBuilderUI();
+  });
+  gradSwapBtn.addEventListener('click', () => {
+    const tmp = state.customGradient.c1;
+    state.customGradient.c1 = state.customGradient.c2;
+    state.customGradient.c2 = tmp;
+    syncGradientBuilderUI();
+    playPop();
+  });
+  gradDirGrid.addEventListener('click', e => {
+    const btn = e.target.closest('.grad-dir-btn');
+    if (!btn) return;
+    state.customGradient.dir = btn.dataset.dir;
+    syncGradientBuilderUI();
+    playPop();
+  });
+  applyGradientBtn.addEventListener('click', () => {
+    // Save into last slot (or update custom) so user can tap it again easily
+    const customGrad = { ...state.customGradient, id: 'custom-grad', name: 'Свой градиент' };
+    const existingIdx = PRESET_GRADIENTS.findIndex(g => g.id === 'custom-grad');
+    if (existingIdx >= 0) PRESET_GRADIENTS[existingIdx] = customGrad;
+    else PRESET_GRADIENTS[PRESET_GRADIENTS.length - 1] = customGrad;
+    setGradientColor(customGrad);
+    renderGradients();
+    gradientModal.classList.add('hidden');
+    playPop();
+    showToast('✨ Свой градиент готов!');
+  });
+
   // Color Picker Modal
   openColorPickerBtn.addEventListener('click', () => {
     openColorPicker();
@@ -2198,12 +2404,15 @@
       colorPickerModal.classList.add('hidden');
       clearModal.classList.add('hidden');
       uploadModal.classList.add('hidden');
+      gradientModal.classList.add('hidden');
     }
   });
 
   // ==================== INIT ====================
   renderStickers();
   renderPalette();
+  renderGradients();
+  initGradientBuilderQuickDots();
   selectTool('fill');
   setStayInsideLines(true);
   setBrushSize(24);
