@@ -148,6 +148,8 @@
     soundEnabled: true,
     isDrawing: false,
     lastPt: null,
+    neonPoints: [],
+    neonColor: '#FF3B5C',
     rainbowHue: 0,
     activeCategory: 'all',
     lineMask: new Uint8Array(CANVAS_SIZE * CANVAS_SIZE),
@@ -1535,28 +1537,68 @@
     ctx.restore();
   }
 
-  function drawNeonSegment(ctx, p1, p2, size, color) {
+  function renderNeonPath(ctx, pts, size) {
+    if (!pts.length) return;
+
+    // Build smooth quadratic path helper
+    function tracePath() {
+      ctx.beginPath();
+      if (pts.length === 1) {
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+      } else {
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) / 2;
+          const my = (pts[i].y + pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last.x, last.y);
+      }
+    }
+
+    // Resolve neon stroke style & glow color
+    let strokeStyle = state.neonColor;
+    let glowColor = state.neonColor;
+    if (state.color === RAINBOW_COLOR) {
+      strokeStyle = createRainbowGradient(ctx, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      glowColor = '#FF3B8D';
+    } else if (state.color === GRADIENT_COLOR && state.activeGradient) {
+      strokeStyle = createCanvasGradientForBox(ctx, state.activeGradient, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      glowColor = state.activeGradient.c1;
+    }
+
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Glowing outer aura
-    ctx.shadowColor = color;
-    ctx.shadowBlur = Math.max(12, size * 0.9);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = size * 0.85;
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
+
+    // Pass 1: Wide soft neon halo
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = strokeStyle;
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = Math.max(14, size * 1.15);
+    ctx.lineWidth = size * 1.55;
+    tracePath();
     ctx.stroke();
 
-    // Bright luminous inner core
-    ctx.shadowBlur = Math.max(4, size * 0.25);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.lineWidth = Math.max(2.5, size * 0.34);
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
+    // Pass 2: Intense vibrant neon tube
+    ctx.globalAlpha = 0.96;
+    ctx.strokeStyle = strokeStyle;
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = Math.max(8, size * 0.55);
+    ctx.lineWidth = size * 0.88;
+    tracePath();
     ctx.stroke();
+
+    // Pass 3: Crisp luminous core (clean uninterrupted line!)
+    ctx.globalAlpha = 0.92;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2, size * 0.28);
+    tracePath();
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -1582,7 +1624,9 @@
     } else if (state.tool === 'spray') {
       drawSpraySegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(5));
     } else if (state.tool === 'neon') {
-      drawNeonSegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(4));
+      // Rendered as one continuous glowing tube on strokeCanvas
+      strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      renderNeonPath(strokeCtx, state.neonPoints, state.brushSize);
     } else if (state.tool === 'mirror') {
       const style =
         state.color === GRADIENT_COLOR && state.activeGradient
@@ -1603,7 +1647,12 @@
 
   function shouldUseStrokeLayer() {
     if (state.tool === 'mirror') return false;
-    return state.tool === 'marker' || state.tool === 'watercolor' || state.stayInsideLines;
+    return (
+      state.tool === 'marker' ||
+      state.tool === 'watercolor' ||
+      state.tool === 'neon' ||
+      state.stayInsideLines
+    );
   }
 
   function getStrokeLayerAlpha() {
@@ -1622,6 +1671,7 @@
     if (!state.isDrawing) return;
     state.isDrawing = false;
     state.lastPt = null;
+    state.neonPoints = [];
     state.hasActiveRegionMask = false;
     strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
     strokeCanvas.style.opacity = '1';
@@ -1672,6 +1722,10 @@
 
     state.isDrawing = true;
     state.lastPt = pt;
+    if (state.tool === 'neon') {
+      state.neonPoints = [pt];
+      state.neonColor = state.color === RAINBOW_COLOR || state.color === GRADIENT_COLOR ? '#FF3B8D' : state.color;
+    }
 
     const useStroke = shouldUseStrokeLayer();
     const targetCtx = useStroke ? strokeCtx : colorCtx;
@@ -1706,6 +1760,11 @@
     const pt = getCanvasPoint(e);
     const prev = state.lastPt || pt;
 
+    if (state.tool === 'neon') {
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2) return;
+      state.neonPoints.push(pt);
+    }
+
     const useStroke = shouldUseStrokeLayer();
     const targetCtx = useStroke ? strokeCtx : colorCtx;
 
@@ -1726,6 +1785,7 @@
     if (!state.isDrawing) return;
     state.isDrawing = false;
     state.lastPt = null;
+    state.neonPoints = [];
 
     if (shouldUseStrokeLayer()) {
       colorCtx.save();
