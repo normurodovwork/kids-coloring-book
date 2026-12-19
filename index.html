@@ -62,7 +62,7 @@
     </header>
 
     <!-- Main Studio Layout -->
-    <main class="studio">
+    <main class="studio" id="studioMain" data-mobile-tab="colors">
       <!-- Left Sidebar: Tools & Brush Size -->
       <aside class="panel tools-panel" aria-label="Инструменты рисования">
         <div class="panel-title">Инструменты</div>
@@ -163,9 +163,9 @@
           <span class="toggle-pill" aria-hidden="true"><span class="toggle-knob"></span></span>
         </button>
 
-        <div class="divider"></div>
+        <div class="divider" id="sizeDivider"></div>
 
-        <div class="size-section">
+        <div class="size-section" id="sizeSection">
           <div class="panel-title">Размер</div>
           <div class="size-presets" id="sizePresets">
             <button class="size-dot" data-size="10" type="button" title="Маленький">
@@ -237,10 +237,10 @@
           <div class="gradient-grid" id="gradientGrid" role="radiogroup" aria-label="Градиентные цвета"></div>
         </div>
 
-        <div class="divider"></div>
+        <div class="divider" id="patternDivider"></div>
 
         <!-- Fill Pattern / Style Selector -->
-        <div class="pattern-section">
+        <div class="pattern-section" id="patternSection">
           <div class="panel-subtitle">Узор заливки</div>
           <div class="pattern-grid" id="patternGrid" role="radiogroup" aria-label="Узор для заливки">
             <button class="pattern-btn is-active" data-pattern="solid" type="button" title="Сплошной цвет">
@@ -272,6 +272,22 @@
           <div class="recent-grid" id="recentColorsGrid"></div>
         </div>
       </aside>
+
+      <!-- Mobile Bottom Tab Bar (visible only on <= 860px portrait) -->
+      <nav class="mobile-dock-tabs" id="mobileDockTabs" aria-label="Панели рисования">
+        <button class="dock-tab" data-tab="tools" type="button">
+          <span class="dock-tab-icon" aria-hidden="true">🖌️</span>
+          <span>Кисти</span>
+        </button>
+        <button class="dock-tab is-active" data-tab="colors" type="button">
+          <span class="dock-tab-dot" id="dockColorDot" aria-hidden="true"></span>
+          <span>Цвета</span>
+        </button>
+        <button class="dock-tab" data-tab="gradients" type="button">
+          <span class="dock-tab-icon" aria-hidden="true">✨</span>
+          <span>Градиенты</span>
+        </button>
+      </nav>
     </main>
   </div>
 

@@ -190,9 +190,14 @@
   const canvasLoader = document.getElementById('canvasLoader');
   const currentPageLabel = document.getElementById('currentPageLabel');
 
+  const studioMain = document.getElementById('studioMain');
+  const mobileDockTabs = document.getElementById('mobileDockTabs');
+  const dockColorDot = document.getElementById('dockColorDot');
   const toolsGrid = document.getElementById('toolsGrid');
   const stayInsideToggle = document.getElementById('stayInsideToggle');
   const stayInsideStatus = document.getElementById('stayInsideStatus');
+  const sizeDivider = document.getElementById('sizeDivider');
+  const sizeSection = document.getElementById('sizeSection');
   const sizePresets = document.getElementById('sizePresets');
   const sizeSlider = document.getElementById('sizeSlider');
   const swatchGrid = document.getElementById('swatchGrid');
@@ -210,6 +215,8 @@
   const gradSwapBtn = document.getElementById('gradSwapBtn');
   const gradDirGrid = document.getElementById('gradDirGrid');
   const applyGradientBtn = document.getElementById('applyGradientBtn');
+  const patternDivider = document.getElementById('patternDivider');
+  const patternSection = document.getElementById('patternSection');
   const patternGrid = document.getElementById('patternGrid');
   const recentColorsGrid = document.getElementById('recentColorsGrid');
   const activeColorPreview = document.getElementById('activeColorPreview');
@@ -1846,6 +1853,48 @@
   });
 
   // ==================== UI RENDERING ====================
+  function syncDockColorDot() {
+    if (!dockColorDot) return;
+    if (state.color === RAINBOW_COLOR) {
+      dockColorDot.classList.add('is-rainbow');
+      dockColorDot.style.background = '';
+      dockColorDot.style.backgroundColor = '';
+    } else if (state.color === GRADIENT_COLOR && state.activeGradient) {
+      dockColorDot.classList.remove('is-rainbow');
+      dockColorDot.style.backgroundColor = '';
+      dockColorDot.style.background = gradientToCss(state.activeGradient);
+    } else {
+      dockColorDot.classList.remove('is-rainbow');
+      dockColorDot.style.background = '';
+      dockColorDot.style.backgroundColor = state.color;
+    }
+  }
+
+  function setMobileDockTab(tabName) {
+    studioMain.dataset.mobileTab = tabName;
+    mobileDockTabs.querySelectorAll('.dock-tab').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.tab === tabName);
+    });
+  }
+
+  function updateContextualControls(tool) {
+    const isFill = tool === 'fill';
+    const isEyedropper = tool === 'eyedropper';
+    const showSize = !isFill && !isEyedropper;
+    const showStayInside = !isFill && !isEyedropper && tool !== 'mirror';
+
+    // Show Fill Patterns ONLY when Fill tool is active
+    patternSection.classList.toggle('hidden', !isFill);
+    patternDivider.classList.toggle('hidden', !isFill);
+
+    // Show Brush Size ONLY for drawing/sticker/eraser tools
+    sizeSection.classList.toggle('hidden', !showSize);
+    sizeDivider.classList.toggle('hidden', !showSize);
+
+    // Show Stay Inside Lines ONLY for tools that draw inside a region
+    stayInsideToggle.classList.toggle('hidden', !showStayInside);
+  }
+
   function setColor(hex, saveRecent = false) {
     const isRainbow = hex === RAINBOW_COLOR;
     state.activeGradient = null;
@@ -1854,6 +1903,7 @@
     activeColorPreview.classList.toggle('is-rainbow', isRainbow);
     activeColorPreview.style.background = '';
     activeColorPreview.style.backgroundColor = isRainbow ? '' : state.color;
+    syncDockColorDot();
 
     if (state.tool === 'eraser' || state.tool === 'eyedropper' || state.tool === 'sticker') {
       selectTool(state.lastDrawTool || 'brush');
@@ -1876,6 +1926,7 @@
     activeColorPreview.classList.remove('is-rainbow');
     activeColorPreview.style.backgroundColor = '';
     activeColorPreview.style.background = gradientToCss(grad);
+    syncDockColorDot();
 
     if (state.tool === 'eraser' || state.tool === 'eyedropper' || state.tool === 'sticker') {
       selectTool(state.lastDrawTool || 'brush');
@@ -1957,6 +2008,7 @@
     document.querySelectorAll('.tool-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.tool === tool);
     });
+    updateContextualControls(tool);
     stickerBar.classList.toggle('hidden', tool !== 'sticker');
     canvasFrame.style.cursor =
       tool === 'fill' || tool === 'eyedropper' || tool === 'sticker' ? 'pointer' : 'crosshair';
@@ -2313,6 +2365,13 @@
     const btn = e.target.closest('.tool-btn');
     if (!btn) return;
     selectTool(btn.dataset.tool);
+    playPop();
+  });
+
+  mobileDockTabs.addEventListener('click', e => {
+    const btn = e.target.closest('.dock-tab');
+    if (!btn) return;
+    setMobileDockTab(btn.dataset.tab);
     playPop();
   });
 

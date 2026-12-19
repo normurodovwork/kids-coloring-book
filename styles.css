@@ -1684,6 +1684,11 @@ html, body {
   to { transform: translate(-50%, 0); opacity: 1; }
 }
 
+/* Mobile Dock Tabs (hidden on desktop, visible on portrait <= 860px) */
+.mobile-dock-tabs {
+  display: none;
+}
+
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
 
 /* Medium Desktop / Small Laptop (<= 1120px) */
@@ -1766,19 +1771,158 @@ html, body {
 
   .studio {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 7px;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    gap: 6px;
   }
 
-  /* Mobile Tools Dock: ALL 8 tools + Stay Inside + Sizes visible at once (zero hidden overflow!) */
-  .tools-panel {
+  .canvas-workspace {
+    grid-row: 1;
+  }
+
+  /* Show ONLY the active tab panel above the bottom bar -> canvas gets ~70% of screen! */
+  .studio[data-mobile-tab="tools"] .tools-panel {
     display: grid;
+    grid-row: 2;
+  }
+  .studio[data-mobile-tab="tools"] .colors-panel {
+    display: none;
+  }
+
+  .studio[data-mobile-tab="colors"] .tools-panel,
+  .studio[data-mobile-tab="gradients"] .tools-panel {
+    display: none;
+  }
+  .studio[data-mobile-tab="colors"] .colors-panel,
+  .studio[data-mobile-tab="gradients"] .colors-panel {
+    display: grid;
+    grid-row: 2;
+  }
+
+  /* Inside Colors tab: show active color + custom + contextual patterns + 18 swatches; hide gradients */
+  .studio[data-mobile-tab="colors"] .gradient-section {
+    display: none;
+  }
+  .studio[data-mobile-tab="colors"] .recent-section {
+    display: none;
+  }
+
+  /* Inside Gradients tab: show gradients + big Custom button + recent colors; hide solid swatches & patterns */
+  .studio[data-mobile-tab="gradients"] .active-color-row,
+  .studio[data-mobile-tab="gradients"] .pattern-section,
+  .studio[data-mobile-tab="gradients"] .swatch-grid {
+    display: none;
+  }
+  .studio[data-mobile-tab="gradients"] .gradient-section {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .studio[data-mobile-tab="gradients"] .panel-subtitle-row {
+    display: flex;
+    width: 100%;
+  }
+  .studio[data-mobile-tab="gradients"] .gradient-section .panel-subtitle {
+    display: block;
+  }
+  .studio[data-mobile-tab="gradients"] .gradient-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .studio[data-mobile-tab="gradients"] .grad-swatch {
+    max-width: 38px;
+  }
+  .studio[data-mobile-tab="gradients"] .recent-section {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1.5px solid #eef2fc;
+  }
+  .studio[data-mobile-tab="gradients"] .recent-section .panel-subtitle {
+    display: block;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .studio[data-mobile-tab="gradients"] .recent-grid {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .studio[data-mobile-tab="gradients"] .recent-grid .swatch {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+
+  /* Bottom 3-Tab Switcher */
+  .mobile-dock-tabs {
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--panel-bg);
+    border: 2px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 5px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .dock-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 6px;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .dock-tab.is-active {
+    background: linear-gradient(180deg, #6d7cff, var(--primary));
+    color: #fff;
+    box-shadow: 0 3px 0 var(--primary-dark);
+  }
+
+  .dock-tab-icon {
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .dock-tab-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.18);
+    flex-shrink: 0;
+  }
+
+  .dock-tab-dot.is-rainbow {
+    background: conic-gradient(#ff3b5c, #ff9f1c, #ffd60a, #38b000, #00bbf9, #6c63ff, #f15bb5, #ff3b5c) !important;
+  }
+
+  /* Mobile Tools Dock: ALL 12 tools + contextual Stay Inside + Sizes */
+  .tools-panel {
     grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
     align-items: center;
-    padding: 7px 8px;
+    padding: 8px;
     border-radius: 18px;
-    gap: 6px 8px;
+    gap: 7px 8px;
     overflow: visible;
   }
   .tools-panel .panel-title,
@@ -1790,29 +1934,29 @@ html, body {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    gap: 6px;
   }
 
   .tool-btn {
     min-width: 0;
-    padding: 4px 2px;
-    border-radius: 10px;
-    gap: 1px;
+    padding: 6px 3px;
+    border-radius: 11px;
+    gap: 2px;
     box-shadow: 0 2px 0 #dfe6f7;
   }
   .tool-btn.is-active {
     box-shadow: 0 2px 0 #3745c9, 0 4px 10px rgba(92, 108, 255, 0.25);
   }
   .tool-icon {
-    width: 17px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
   }
   .tool-icon svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
   .tool-label {
-    font-size: 9.5px;
+    font-size: 10px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1860,48 +2004,20 @@ html, body {
     display: none;
   }
 
-  /* Mobile Colors Dock: Row 1 = Active Color + Custom + Gradients + Patterns; Row 2 = ALL 18 Colors (9x2) */
+  /* Mobile Colors Dock */
   .colors-panel {
-    display: grid;
     grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
     align-items: center;
-    padding: 7px 8px;
+    padding: 8px;
     border-radius: 18px;
-    gap: 6px 8px;
+    gap: 7px 8px;
     overflow: visible;
   }
   .colors-panel .panel-title,
   .colors-panel .divider,
-  .recent-section,
-  .pattern-section .panel-subtitle,
-  .gradient-section .panel-subtitle {
+  .pattern-section .panel-subtitle {
     display: none;
-  }
-
-  .gradient-section {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .panel-subtitle-row {
-    margin-bottom: 0;
-    flex-shrink: 0;
-  }
-
-  .gradient-grid {
-    flex: 1;
-    display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .grad-swatch {
-    max-width: 30px;
-    margin: 0 auto;
   }
 
   .active-color-row {
@@ -2078,9 +2194,16 @@ html, body {
     grid-template-rows: minmax(0, 1fr);
     gap: 8px;
   }
-  .tools-panel,
-  .colors-panel {
-    display: flex;
+  .canvas-workspace {
+    grid-row: auto;
+  }
+  .mobile-dock-tabs {
+    display: none !important;
+  }
+  .studio[data-mobile-tab] .tools-panel,
+  .studio[data-mobile-tab] .colors-panel {
+    display: flex !important;
+    grid-row: auto;
     flex-direction: column;
     align-items: stretch;
     overflow-y: auto;
@@ -2088,6 +2211,15 @@ html, body {
     padding: 7px;
     border-radius: 16px;
     gap: 6px;
+  }
+  .studio[data-mobile-tab] .active-color-row,
+  .studio[data-mobile-tab] .swatch-grid,
+  .studio[data-mobile-tab] .gradient-section,
+  .studio[data-mobile-tab] .recent-section {
+    display: grid;
+  }
+  .studio[data-mobile-tab] .active-color-row {
+    display: flex;
   }
   .tools-panel .panel-title,
   .colors-panel .panel-title {
