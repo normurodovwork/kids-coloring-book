@@ -26,6 +26,11 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
           <span>Картинки</span>
         </button>
+        <label class="btn btn-upload" title="Загрузить свою картинку или фото для раскрашивания">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Загрузить</span>
+          <input id="topbarUploadInput" type="file" accept="image/*" hidden />
+        </label>
       </div>
 
       <div class="topbar-actions">
@@ -298,6 +303,43 @@
       </div>
 
       <div class="gallery-grid" id="galleryGrid"></div>
+    </div>
+  </div>
+
+  <!-- Smart Image Upload Modal -->
+  <div id="uploadModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal-card upload-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="uploadModalTitle">📁 Своя раскраска</h2>
+          <p class="modal-desc">Выбери режим обработки — можно загрузить и ч/б раскраску, и цветную картинку</p>
+        </div>
+        <button class="modal-close" id="closeUploadModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="upload-modal-body">
+        <div class="upload-preview-wrap">
+          <canvas id="uploadPreviewCanvas" width="512" height="512"></canvas>
+        </div>
+
+        <div class="upload-mode-tabs" id="uploadModeTabs">
+          <button class="mode-tab is-active" data-mode="lineart" type="button">✏️ Ч/Б раскраска</button>
+          <button class="mode-tab" data-mode="edges" type="button">✨ Контур из фото / цветной</button>
+        </div>
+
+        <div class="upload-slider-row">
+          <label for="uploadThresholdSlider">Чёткость линий</label>
+          <input id="uploadThresholdSlider" class="size-slider" type="range" min="15" max="90" value="50" />
+        </div>
+
+        <div class="upload-modal-actions">
+          <label class="btn btn-secondary btn-sm upload-label">
+            <span>Другое фото</span>
+            <input id="modalReuploadInput" type="file" accept="image/*" hidden />
+          </label>
+          <button id="confirmUploadBtn" class="btn btn-primary" type="button">Раскрасить! 🎨</button>
+        </div>
+      </div>
     </div>
   </div>
 

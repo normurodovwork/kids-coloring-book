@@ -201,7 +201,16 @@
   const closeGalleryBtn = document.getElementById('closeGalleryBtn');
   const galleryModal = document.getElementById('galleryModal');
   const blankCanvasBtn = document.getElementById('blankCanvasBtn');
+  const topbarUploadInput = document.getElementById('topbarUploadInput');
   const uploadImageInput = document.getElementById('uploadImageInput');
+  const modalReuploadInput = document.getElementById('modalReuploadInput');
+  const uploadModal = document.getElementById('uploadModal');
+  const closeUploadModalBtn = document.getElementById('closeUploadModalBtn');
+  const uploadPreviewCanvas = document.getElementById('uploadPreviewCanvas');
+  const uploadPreviewCtx = uploadPreviewCanvas.getContext('2d', { willReadFrequently: true });
+  const uploadModeTabs = document.getElementById('uploadModeTabs');
+  const uploadThresholdSlider = document.getElementById('uploadThresholdSlider');
+  const confirmUploadBtn = document.getElementById('confirmUploadBtn');
   const categoryTabs = document.getElementById('categoryTabs');
   const galleryGrid = document.getElementById('galleryGrid');
 
@@ -713,28 +722,181 @@
     img.src = page.src;
   }
 
+  // ==================== SMART IMAGE UPLOAD & CONTOUR CONVERTER ====================
+  const uploadState = {
+    img: null,
+    fileName: 'Моя картинка',
+    mode: 'lineart', // 'lineart' | 'edges'
+    sensitivity: 50,
+  };
+
+  function detectIfColoredImage(img) {
+    const sample = document.createElement('canvas');
+    sample.width = 96;
+    sample.height = 96;
+    const sctx = sample.getContext('2d', { willReadFrequently: true });
+    sctx.fillStyle = '#FFFFFF';
+    sctx.fillRect(0, 0, 96, 96);
+    sctx.drawImage(img, 0, 0, 96, 96);
+    const data = sctx.getImageData(0, 0, 96, 96).data;
+    let colorful = 0;
+    const total = 96 * 96;
+    for (let i = 0; i < data.length; i += 4) {
+      const spread = Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
+      if (spread > 35) colorful++;
+    }
+    return colorful / total > 0.14;
+  }
+
+  function processUploadedImageToCanvas(img, targetCanvas, mode, sensitivity) {
+    const size = targetCanvas.width;
+    const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, size, size);
+
+    const pad = Math.round(size * 0.02);
+    const avail = size - pad * 2;
+    const scale = Math.min(avail / img.width, avail / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    const dx = (size - dw) / 2;
+    const dy = (size - dh) / 2;
+    ctx.drawImage(img, dx, dy, dw, dh);
+
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const src = imgData.data;
+    const out = ctx.createImageData(size, size);
+    const dst = out.data;
+
+    if (mode === 'lineart') {
+      // Threshold slider (15..90) mapped to luminance cutoff (120..235)
+      const cutoff = 105 + Math.round((sensitivity / 100) * 140);
+      for (let i = 0; i < src.length; i += 4) {
+        const lum = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+        const v = lum < cutoff ? 18 : 255;
+        dst[i] = v;
+        dst[i + 1] = v;
+        dst[i + 2] = v;
+        dst[i + 3] = 255;
+      }
+      ctx.putImageData(out, 0, 0);
+      return;
+    }
+
+    // Mode: 'edges' — Convert colored illustration/photo into crisp B&W coloring lines via smoothed Sobel
+    const gray = new Float32Array(size * size);
+    for (let i = 0, p = 0; i < src.length; i += 4, p++) {
+      gray[p] = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+    }
+
+    // Light 3x3 box blur to suppress photo grain
+    const smooth = new Float32Array(size * size);
+    for (let y = 1; y < size - 1; y++) {
+      const row = y * size;
+      for (let x = 1; x < size - 1; x++) {
+        const idx = row + x;
+        smooth[idx] =
+          (gray[idx - size - 1] + gray[idx - size] + gray[idx - size + 1] +
+            gray[idx - 1] + gray[idx] + gray[idx + 1] +
+            gray[idx + size - 1] + gray[idx + size] + gray[idx + size + 1]) / 9;
+      }
+    }
+
+    // Higher sensitivity = lower edge threshold (more detail lines)
+    const edgeThreshold = Math.max(22, 165 - sensitivity * 1.45);
+    dst.fill(255);
+
+    for (let y = 1; y < size - 1; y++) {
+      const row = y * size;
+      for (let x = 1; x < size - 1; x++) {
+        const idx = row + x;
+        const gx =
+          -smooth[idx - size - 1] + smooth[idx - size + 1]
+          - 2 * smooth[idx - 1] + 2 * smooth[idx + 1]
+          - smooth[idx + size - 1] + smooth[idx + size + 1];
+        const gy =
+          -smooth[idx - size - 1] - 2 * smooth[idx - size] - smooth[idx - size + 1]
+          + smooth[idx + size - 1] + 2 * smooth[idx + size] + smooth[idx + size + 1];
+        const mag = Math.abs(gx) + Math.abs(gy);
+        if (mag > edgeThreshold) {
+          const off = idx * 4;
+          dst[off] = 20;
+          dst[off + 1] = 22;
+          dst[off + 2] = 30;
+          dst[off + 3] = 255;
+        }
+      }
+    }
+
+    ctx.putImageData(out, 0, 0);
+  }
+
+  function renderUploadPreview() {
+    if (!uploadState.img) return;
+    processUploadedImageToCanvas(
+      uploadState.img,
+      uploadPreviewCanvas,
+      uploadState.mode,
+      uploadState.sensitivity
+    );
+  }
+
+  function setUploadMode(mode) {
+    uploadState.mode = mode;
+    uploadModeTabs.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.classList.toggle('is-active', tab.dataset.mode === mode);
+    });
+    renderUploadPreview();
+  }
+
   function handleUploadImage(file) {
-    if (!file) return;
+    if (!file || !file.type.startsWith('image/')) {
+      showToast('Выберите файл изображения (PNG, JPG, WEBP)');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      const id = `custom-${Date.now()}`;
-      const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 26) || 'Моя картинка';
-      const newPage = {
-        id,
-        title: cleanName,
-        category: 'custom',
-        categoryLabel: '📁 Загружено',
-        src: reader.result,
-        createdAt: Date.now(),
+      const img = new Image();
+      img.onload = () => {
+        uploadState.img = img;
+        uploadState.fileName = file.name.replace(/\.[^.]+$/, '').slice(0, 26) || 'Моя картинка';
+        uploadState.sensitivity = 50;
+        uploadThresholdSlider.value = '50';
+        const isColored = detectIfColoredImage(img);
+        galleryModal.classList.add('hidden');
+        uploadModal.classList.remove('hidden');
+        setUploadMode(isColored ? 'edges' : 'lineart');
+        playPop();
       };
-      COLORING_PAGES.unshift(newPage);
-      saveGeneratedPageToDb(newPage);
-      galleryModal.classList.add('hidden');
-      loadPage(id);
-      playSuccess();
-      showToast('Картинка загружена! Можно раскрашивать 🎨');
+      img.onerror = () => showToast('Не удалось открыть это изображение');
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  function confirmUploadedImage() {
+    if (!uploadState.img) return;
+    const out = document.createElement('canvas');
+    out.width = CANVAS_SIZE;
+    out.height = CANVAS_SIZE;
+    processUploadedImageToCanvas(uploadState.img, out, uploadState.mode, uploadState.sensitivity);
+    const processedDataUrl = out.toDataURL('image/png');
+
+    const id = `custom-${Date.now()}`;
+    const newPage = {
+      id,
+      title: uploadState.fileName,
+      category: 'custom',
+      categoryLabel: '📁 Загружено',
+      src: processedDataUrl,
+      createdAt: Date.now(),
+    };
+    COLORING_PAGES.unshift(newPage);
+    saveGeneratedPageToDb(newPage);
+    uploadModal.classList.add('hidden');
+    loadPage(id);
+    playSuccess();
+    showToast('Картинка готова! Можно раскрашивать 🎨');
   }
 
   // ==================== REGION MASK (STAY INSIDE LINES & PATTERN FILL) ====================
@@ -1922,10 +2084,51 @@
     showToast('📄 Открыт чистый лист!');
   });
 
-  uploadImageInput.addEventListener('change', e => {
-    const file = e.target.files?.[0];
+  function bindFileInput(inputEl) {
+    inputEl.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (file) handleUploadImage(file);
+      inputEl.value = '';
+    });
+  }
+
+  bindFileInput(topbarUploadInput);
+  bindFileInput(uploadImageInput);
+  bindFileInput(modalReuploadInput);
+
+  closeUploadModalBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
+  uploadModal.addEventListener('click', e => {
+    if (e.target === uploadModal) uploadModal.classList.add('hidden');
+  });
+  uploadModeTabs.addEventListener('click', e => {
+    const tab = e.target.closest('.mode-tab');
+    if (!tab) return;
+    setUploadMode(tab.dataset.mode);
+    playPop();
+  });
+  uploadThresholdSlider.addEventListener('input', () => {
+    uploadState.sensitivity = Number(uploadThresholdSlider.value);
+    renderUploadPreview();
+  });
+  confirmUploadBtn.addEventListener('click', confirmUploadedImage);
+
+  // Drag & Drop image directly onto the workspace
+  const workspaceEl = document.querySelector('.canvas-workspace');
+  ['dragenter', 'dragover'].forEach(ev => {
+    workspaceEl.addEventListener(ev, e => {
+      e.preventDefault();
+      workspaceEl.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(ev => {
+    workspaceEl.addEventListener(ev, e => {
+      e.preventDefault();
+      workspaceEl.classList.remove('is-dragover');
+    });
+  });
+  workspaceEl.addEventListener('drop', e => {
+    const file = e.dataTransfer?.files?.[0];
     if (file) handleUploadImage(file);
-    uploadImageInput.value = '';
   });
 
   categoryTabs.addEventListener('click', e => {
@@ -1994,6 +2197,7 @@
       galleryModal.classList.add('hidden');
       colorPickerModal.classList.add('hidden');
       clearModal.classList.add('hidden');
+      uploadModal.classList.add('hidden');
     }
   });
 
