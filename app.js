@@ -235,6 +235,7 @@
   const soundBtn = document.getElementById('soundBtn');
   const soundOnIcon = document.getElementById('soundOnIcon');
   const soundOffIcon = document.getElementById('soundOffIcon');
+  const installPwaBtn = document.getElementById('installPwaBtn');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
   const fsEnterIcon = document.getElementById('fsEnterIcon');
   const fsExitIcon = document.getElementById('fsExitIcon');
@@ -2817,6 +2818,40 @@
       canvasFrame.classList.toggle('is-panning', state.panMode);
     }
   });
+
+  // ==================== PWA INSTALL & SERVICE WORKER ====================
+  let deferredInstallPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installPwaBtn) installPwaBtn.classList.remove('hidden');
+  });
+
+  if (installPwaBtn) {
+    installPwaBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      if (choice && choice.outcome === 'accepted') {
+        installPwaBtn.classList.add('hidden');
+        playSuccess();
+        showToast('Приложение установлено! 🎉');
+      }
+      deferredInstallPrompt = null;
+    });
+  }
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (installPwaBtn) installPwaBtn.classList.add('hidden');
+  });
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 
   // ==================== INIT ====================
   renderStickers();
