@@ -1485,6 +1485,81 @@
     }
   }
 
+  function drawWatercolorSegment(ctx, p1, p2, size, color) {
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(3, size * 0.18)));
+    const [r, g, b] = hexToRgb(color);
+    const radius = size * 0.78;
+    ctx.save();
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const cx = p1.x + (p2.x - p1.x) * t;
+      const cy = p1.y + (p2.y - p1.y) * t;
+      const grad = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius);
+      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.42)`);
+      grad.addColorStop(0.65, `rgba(${r}, ${g}, ${b}, 0.22)`);
+      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSpraySegment(ctx, p1, p2, size, color) {
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const steps = Math.max(1, Math.ceil(dist / 4));
+    const [r, g, b] = hexToRgb(color);
+    const radius = size * 0.95;
+    const droplets = Math.max(14, Math.floor(size * 1.15));
+    ctx.save();
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const cx = p1.x + (p2.x - p1.x) * t;
+      const cy = p1.y + (p2.y - p1.y) * t;
+      for (let k = 0; k < droplets; k++) {
+        // Soft Gaussian-like cluster (denser near center)
+        const angle = Math.random() * Math.PI * 2;
+        const rad = ((Math.random() + Math.random()) / 2) * radius;
+        const dx = cx + Math.cos(angle) * rad;
+        const dy = cy + Math.sin(angle) * rad;
+        const dotR = 0.9 + Math.random() * 1.9;
+        const alpha = 0.25 + (1 - rad / radius) * 0.55;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawNeonSegment(ctx, p1, p2, size, color) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Glowing outer aura
+    ctx.shadowColor = color;
+    ctx.shadowBlur = Math.max(12, size * 0.9);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = size * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+
+    // Bright luminous inner core
+    ctx.shadowBlur = Math.max(4, size * 0.25);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = Math.max(2.5, size * 0.34);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function renderToolSegment(ctx, p1, p2) {
     if (state.tool === 'marker') {
       const style =
@@ -1502,13 +1577,39 @@
       drawRoundSegment(ctx, p1, p2, state.brushSize * 1.25, '#FFFFFF');
     } else if (state.tool === 'crayon') {
       drawCrayonSegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(5));
+    } else if (state.tool === 'watercolor') {
+      drawWatercolorSegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(3.5));
+    } else if (state.tool === 'spray') {
+      drawSpraySegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(5));
+    } else if (state.tool === 'neon') {
+      drawNeonSegment(ctx, p1, p2, state.brushSize, getActiveStrokeColor(4));
+    } else if (state.tool === 'mirror') {
+      const style =
+        state.color === GRADIENT_COLOR && state.activeGradient
+          ? createCanvasGradientForBox(ctx, state.activeGradient, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+          : getActiveStrokeColor(4);
+      drawRoundSegment(ctx, p1, p2, state.brushSize, style);
+      drawRoundSegment(
+        ctx,
+        { x: CANVAS_SIZE - p1.x, y: p1.y },
+        { x: CANVAS_SIZE - p2.x, y: p2.y },
+        state.brushSize,
+        style
+      );
     } else if (state.tool === 'sparkle') {
       drawSparkleSegment(ctx, p1, p2, state.brushSize);
     }
   }
 
   function shouldUseStrokeLayer() {
-    return state.tool === 'marker' || state.stayInsideLines;
+    if (state.tool === 'mirror') return false;
+    return state.tool === 'marker' || state.tool === 'watercolor' || state.stayInsideLines;
+  }
+
+  function getStrokeLayerAlpha() {
+    if (state.tool === 'marker') return 0.62;
+    if (state.tool === 'watercolor') return 0.55;
+    return 1;
   }
 
   // ==================== PINCH-TO-ZOOM + POINTER EVENTS ====================
@@ -1561,7 +1662,7 @@
     }
 
     state.hasActiveRegionMask = false;
-    if (state.stayInsideLines) {
+    if (state.stayInsideLines && state.tool !== 'mirror') {
       state.hasActiveRegionMask = Boolean(buildRegionMaskAt(pt.x, pt.y));
       if (!state.hasActiveRegionMask) {
         playTone(200, 0.05, 'sine', 0.04);
@@ -1577,7 +1678,7 @@
 
     if (useStroke) {
       strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      strokeCanvas.style.opacity = state.tool === 'marker' ? '0.62' : '1';
+      strokeCanvas.style.opacity = String(getStrokeLayerAlpha());
     }
 
     renderToolSegment(targetCtx, pt, { x: pt.x + 0.1, y: pt.y + 0.1 });
@@ -1628,7 +1729,7 @@
 
     if (shouldUseStrokeLayer()) {
       colorCtx.save();
-      colorCtx.globalAlpha = state.tool === 'marker' ? 0.62 : 1;
+      colorCtx.globalAlpha = getStrokeLayerAlpha();
       colorCtx.drawImage(strokeCanvas, 0, 0);
       colorCtx.restore();
       strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);

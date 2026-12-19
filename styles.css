@@ -301,9 +301,9 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 9px 5px;
-  border-radius: 14px;
+  gap: 3px;
+  padding: 7px 4px;
+  border-radius: 13px;
   border: 2px solid #e6ebfa;
   background: #f8faff;
   color: var(--text-main);
@@ -1795,24 +1795,24 @@ html, body {
 
   .tool-btn {
     min-width: 0;
-    padding: 5px 3px;
-    border-radius: 11px;
-    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 10px;
+    gap: 1px;
     box-shadow: 0 2px 0 #dfe6f7;
   }
   .tool-btn.is-active {
     box-shadow: 0 2px 0 #3745c9, 0 4px 10px rgba(92, 108, 255, 0.25);
   }
   .tool-icon {
-    width: 19px;
-    height: 19px;
+    width: 17px;
+    height: 17px;
   }
   .tool-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
   .tool-label {
-    font-size: 10.5px;
+    font-size: 9.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
