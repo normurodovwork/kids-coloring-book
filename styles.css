@@ -969,12 +969,20 @@ html, body {
   letter-spacing: 0.04em;
 }
 
-.grad-color-circle-wrap {
+.grad-color-circle-btn {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  background: transparent;
   cursor: pointer;
   display: block;
+  transition: transform 0.14s ease;
+}
+
+.grad-color-circle-btn:hover {
+  transform: scale(1.08);
 }
 
 .grad-color-circle {
@@ -986,11 +994,20 @@ html, body {
   box-shadow: 0 0 0 2px #cfd8f6, 0 5px 14px rgba(0, 0, 0, 0.16);
 }
 
-.grad-color-circle-wrap input {
+.grad-color-edit-badge {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+  right: -4px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #dfe6fb;
+  box-shadow: 0 2px 6px rgba(45, 58, 114, 0.2);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
 }
 
 .grad-quick-dots {
@@ -1239,6 +1256,10 @@ html, body {
 }
 
 /* Color Picker Modal */
+#colorPickerModal {
+  z-index: 120;
+}
+
 .color-picker-card {
   width: min(336px, 100%);
 }

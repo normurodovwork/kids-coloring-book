@@ -201,8 +201,8 @@
   const gradLivePreview = document.getElementById('gradLivePreview');
   const gradColor1Preview = document.getElementById('gradColor1Preview');
   const gradColor2Preview = document.getElementById('gradColor2Preview');
-  const gradColor1Input = document.getElementById('gradColor1Input');
-  const gradColor2Input = document.getElementById('gradColor2Input');
+  const gradColor1Btn = document.getElementById('gradColor1Btn');
+  const gradColor2Btn = document.getElementById('gradColor2Btn');
   const gradQuick1 = document.getElementById('gradQuick1');
   const gradQuick2 = document.getElementById('gradQuick2');
   const gradSwapBtn = document.getElementById('gradSwapBtn');
@@ -250,6 +250,7 @@
   const openColorPickerBtn = document.getElementById('openColorPickerBtn');
   const closeColorPickerBtn = document.getElementById('closeColorPickerBtn');
   const colorPickerModal = document.getElementById('colorPickerModal');
+  const colorPickerTitle = document.getElementById('colorPickerTitle');
   const svCanvas = document.getElementById('svCanvas');
   const svCtx = svCanvas.getContext('2d');
   const svThumb = document.getElementById('svThumb');
@@ -1751,8 +1752,6 @@
     gradLivePreview.style.background = gradientToCss(g);
     gradColor1Preview.style.backgroundColor = g.c1;
     gradColor2Preview.style.backgroundColor = g.c2;
-    gradColor1Input.value = g.c1.toLowerCase();
-    gradColor2Input.value = g.c2.toLowerCase();
     gradDirGrid.querySelectorAll('.grad-dir-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.dir === g.dir);
     });
@@ -2051,13 +2050,20 @@
     nativeColorInput.value = hex.toLowerCase();
   }
 
-  function openColorPicker() {
+  let colorPickerOnApply = null;
+
+  function openColorPicker(options = {}) {
+    const { initialHex = null, title = 'Выбери любой цвет', onApply = null } = options;
+    colorPickerOnApply = onApply;
+    colorPickerTitle.textContent = title;
+
     const seedHex =
-      state.color === RAINBOW_COLOR
+      initialHex ||
+      (state.color === RAINBOW_COLOR
         ? '#FF3B5C'
         : state.color === GRADIENT_COLOR && state.activeGradient
           ? state.activeGradient.c1
-          : state.color;
+          : state.color);
     const [r, g, b] = hexToRgb(seedHex);
     state.pickerHsv = rgbToHsv(r, g, b);
     drawHueBar();
@@ -2311,13 +2317,27 @@
   gradientModal.addEventListener('click', e => {
     if (e.target === gradientModal) gradientModal.classList.add('hidden');
   });
-  gradColor1Input.addEventListener('input', () => {
-    state.customGradient.c1 = gradColor1Input.value.toUpperCase();
-    syncGradientBuilderUI();
+  gradColor1Btn.addEventListener('click', () => {
+    openColorPicker({
+      initialHex: state.customGradient.c1,
+      title: 'Выбери 1-й цвет градиента',
+      onApply: hex => {
+        state.customGradient.c1 = hex;
+        syncGradientBuilderUI();
+      },
+    });
+    playPop();
   });
-  gradColor2Input.addEventListener('input', () => {
-    state.customGradient.c2 = gradColor2Input.value.toUpperCase();
-    syncGradientBuilderUI();
+  gradColor2Btn.addEventListener('click', () => {
+    openColorPicker({
+      initialHex: state.customGradient.c2,
+      title: 'Выбери 2-й цвет градиента',
+      onApply: hex => {
+        state.customGradient.c2 = hex;
+        syncGradientBuilderUI();
+      },
+    });
+    playPop();
   });
   gradSwapBtn.addEventListener('click', () => {
     const tmp = state.customGradient.c1;
@@ -2385,7 +2405,12 @@
   applyCustomColorBtn.addEventListener('click', () => {
     const [r, g, b] = hsvToRgb(state.pickerHsv.h, state.pickerHsv.s, state.pickerHsv.v);
     const hex = rgbToHex(r, g, b);
-    setColor(hex, true);
+    if (typeof colorPickerOnApply === 'function') {
+      colorPickerOnApply(hex);
+    } else {
+      setColor(hex, true);
+    }
+    colorPickerOnApply = null;
     colorPickerModal.classList.add('hidden');
     playPop();
   });
@@ -2400,8 +2425,11 @@
       e.preventDefault();
       redo();
     } else if (e.key === 'Escape') {
+      if (!colorPickerModal.classList.contains('hidden')) {
+        colorPickerModal.classList.add('hidden');
+        return;
+      }
       galleryModal.classList.add('hidden');
-      colorPickerModal.classList.add('hidden');
       clearModal.classList.add('hidden');
       uploadModal.classList.add('hidden');
       gradientModal.classList.add('hidden');
