@@ -145,6 +145,8 @@
     stayInsideLines: true,
     hasActiveRegionMask: false,
     zoom: 1,
+    panMode: false,
+    spacePressed: false,
     soundEnabled: true,
     isDrawing: false,
     lastPt: null,
@@ -222,6 +224,7 @@
   const activeColorPreview = document.getElementById('activeColorPreview');
   const stickerBar = document.getElementById('stickerBar');
 
+  const panToggleBtn = document.getElementById('panToggleBtn');
   const zoomOutBtn = document.getElementById('zoomOutBtn');
   const zoomInBtn = document.getElementById('zoomInBtn');
   const zoomResetBtn = document.getElementById('zoomResetBtn');
@@ -1668,11 +1671,22 @@
     return 1;
   }
 
-  // ==================== PINCH-TO-ZOOM + POINTER EVENTS ====================
+  // ==================== PINCH-TO-ZOOM + PANNING + POINTER EVENTS ====================
   const activePointers = new Map();
   let pinchStartDist = 0;
   let pinchStartZoom = 1;
+  let pinchLastMid = null;
   let isPinching = false;
+  let isPanningDrag = false;
+  let panLastPt = null;
+
+  function setPanMode(enabled) {
+    state.panMode = enabled && state.zoom > 1;
+    panToggleBtn.classList.toggle('is-active', state.panMode);
+    panToggleBtn.setAttribute('aria-pressed', String(state.panMode));
+    canvasFrame.classList.toggle('is-panning', state.panMode || state.spacePressed);
+    if (state.panMode) brushCursor.classList.add('hidden');
+  }
 
   function cancelActiveStroke() {
     if (!state.isDrawing) return;
@@ -1685,22 +1699,36 @@
   }
 
   function handlePointerDown(e) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const isMiddleMouse = e.pointerType === 'mouse' && e.button === 1;
+    if (e.button !== 0 && !isMiddleMouse && e.pointerType === 'mouse') return;
     e.preventDefault();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Two-finger pinch gesture on touch devices
+    // Two-finger pinch-to-zoom AND 2-finger pan simultaneously!
     if (activePointers.size === 2) {
       cancelActiveStroke();
+      isPanningDrag = false;
       isPinching = true;
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       pinchStartZoom = state.zoom;
+      pinchLastMid = {
+        x: (pts[0].x + pts[1].x) / 2,
+        y: (pts[0].y + pts[1].y) / 2,
+      };
       return;
     }
     if (isPinching) return;
 
     colorCanvas.setPointerCapture(e.pointerId);
+
+    // Pan mode (✋ button, Space+drag, or middle-mouse drag)
+    if (state.panMode || state.spacePressed || isMiddleMouse) {
+      isPanningDrag = true;
+      panLastPt = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
     const pt = getCanvasPoint(e);
 
     if (state.tool === 'fill') {
@@ -1757,7 +1785,24 @@
       e.preventDefault();
       const pts = Array.from(activePointers.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = {
+        x: (pts[0].x + pts[1].x) / 2,
+        y: (pts[0].y + pts[1].y) / 2,
+      };
       setZoom(pinchStartZoom * (dist / pinchStartDist));
+      if (pinchLastMid) {
+        canvasViewport.scrollLeft -= mid.x - pinchLastMid.x;
+        canvasViewport.scrollTop -= mid.y - pinchLastMid.y;
+      }
+      pinchLastMid = mid;
+      return;
+    }
+
+    if (isPanningDrag && panLastPt) {
+      e.preventDefault();
+      canvasViewport.scrollLeft -= e.clientX - panLastPt.x;
+      canvasViewport.scrollTop -= e.clientY - panLastPt.y;
+      panLastPt = { x: e.clientX, y: e.clientY };
       return;
     }
 
@@ -1787,6 +1832,12 @@
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) {
       isPinching = false;
+      pinchLastMid = null;
+    }
+    if (isPanningDrag) {
+      isPanningDrag = false;
+      panLastPt = null;
+      return;
     }
 
     if (!state.isDrawing) return;
@@ -1831,9 +1882,21 @@
 
   // ==================== ZOOM & FULLSCREEN ====================
   function setZoom(nextZoom) {
+    const prevZoom = state.zoom;
     state.zoom = Math.max(0.75, Math.min(2.5, Math.round(nextZoom * 20) / 20));
     canvasFrame.style.setProperty('--zoom', String(state.zoom));
     zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+
+    const isZoomedIn = state.zoom > 1;
+    panToggleBtn.classList.toggle('hidden', !isZoomedIn);
+    if (!isZoomedIn) {
+      setPanMode(false);
+    } else if (prevZoom <= 1 && state.zoom > 1) {
+      requestAnimationFrame(() => {
+        canvasViewport.scrollLeft = Math.max(0, (canvasViewport.scrollWidth - canvasViewport.clientWidth) / 2);
+        canvasViewport.scrollTop = Math.max(0, (canvasViewport.scrollHeight - canvasViewport.clientHeight) / 2);
+      });
+    }
   }
 
   function toggleFullscreen() {
@@ -2001,6 +2064,7 @@
   }
 
   function selectTool(tool) {
+    if (state.panMode) setPanMode(false);
     state.tool = tool;
     if (tool !== 'eraser' && tool !== 'eyedropper' && tool !== 'sticker') {
       state.lastDrawTool = tool;
@@ -2403,6 +2467,13 @@
     setBrushSize(sizeSlider.value);
   });
 
+  panToggleBtn.addEventListener('click', () => {
+    setPanMode(!state.panMode);
+    playPop();
+    if (state.panMode) {
+      showToast('✋ Двигай картинку пальцем или мышкой');
+    }
+  });
   zoomOutBtn.addEventListener('click', () => {
     setZoom(state.zoom - 0.25);
     playPop();
@@ -2637,6 +2708,14 @@
 
   // Keyboard shortcuts
   window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      if (state.zoom > 1) {
+        e.preventDefault();
+        state.spacePressed = true;
+        canvasFrame.classList.add('is-panning');
+      }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -2653,6 +2732,13 @@
       clearModal.classList.add('hidden');
       uploadModal.classList.add('hidden');
       gradientModal.classList.add('hidden');
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') {
+      state.spacePressed = false;
+      canvasFrame.classList.toggle('is-panning', state.panMode);
     }
   });
 

@@ -626,6 +626,24 @@ html, body {
   background: #e2e9ff;
 }
 
+.pan-btn {
+  font-size: 14px;
+}
+
+.pan-btn.is-active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(92, 108, 255, 0.35);
+}
+
+.canvas-frame.is-panning {
+  cursor: grab !important;
+}
+
+.canvas-frame.is-panning:active {
+  cursor: grabbing !important;
+}
+
 .zoom-label {
   border: none;
   background: transparent;
@@ -1454,15 +1472,22 @@ html, body {
 }
 
 .gallery-grid {
+  flex: 1;
+  min-height: 0;
   padding: 4px 20px 20px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 13px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
 .gallery-item {
+  display: flex;
+  flex-direction: column;
+  height: auto;
   border: 2.5px solid #e4eaf9;
   border-radius: 18px;
   background: #ffffff;
@@ -2144,19 +2169,34 @@ html, body {
     height: 32px;
     padding: 0;
   }
+  .gallery-card {
+    height: 90dvh;
+  }
+  .gallery-card .modal-desc {
+    display: none;
+  }
+  .gallery-quick-actions {
+    padding: 0 14px 8px;
+    gap: 6px;
+  }
   .gallery-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     padding: 4px 14px 16px;
   }
   .modal-header {
-    padding: 14px 16px 8px;
+    padding: 12px 14px 8px;
   }
   .modal-header h2 {
-    font-size: 18px;
+    font-size: 17.5px;
   }
   .category-tabs {
-    padding: 4px 14px 10px;
+    padding: 2px 14px 8px;
+    gap: 5px;
+  }
+  .cat-tab {
+    font-size: 12px;
+    padding: 5px 10px;
   }
 }
 
