@@ -1677,8 +1677,17 @@
   let pinchStartZoom = 1;
   let pinchLastMid = null;
   let isPinching = false;
+  let pinchCooldownUntil = 0;
+  let strokeStartTime = 0;
+  let pendingTouch = null; // delays touch action briefly so 2-finger pinch never paints!
   let isPanningDrag = false;
   let panLastPt = null;
+
+  function clearPendingTouch() {
+    if (!pendingTouch) return;
+    clearTimeout(pendingTouch.timer);
+    pendingTouch = null;
+  }
 
   function setPanMode(enabled) {
     state.panMode = enabled && state.zoom > 1;
@@ -1688,7 +1697,8 @@
     if (state.panMode) brushCursor.classList.add('hidden');
   }
 
-  function cancelActiveStroke() {
+  function cancelActiveStroke(rollbackCanvas = false) {
+    clearPendingTouch();
     if (!state.isDrawing) return;
     state.isDrawing = false;
     state.lastPt = null;
@@ -1696,48 +1706,20 @@
     state.hasActiveRegionMask = false;
     strokeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
     strokeCanvas.style.opacity = '1';
+    // Roll back any accidental 1-finger stroke painted right before finger #2 landed
+    if (rollbackCanvas && state.historyIndex >= 0 && state.history[state.historyIndex]) {
+      colorCtx.putImageData(state.history[state.historyIndex], 0, 0);
+    }
   }
 
-  function handlePointerDown(e) {
-    const isMiddleMouse = e.pointerType === 'mouse' && e.button === 1;
-    if (e.button !== 0 && !isMiddleMouse && e.pointerType === 'mouse') return;
-    e.preventDefault();
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    // Two-finger pinch-to-zoom AND 2-finger pan simultaneously!
-    if (activePointers.size === 2) {
-      cancelActiveStroke();
-      isPanningDrag = false;
-      isPinching = true;
-      const pts = Array.from(activePointers.values());
-      pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      pinchStartZoom = state.zoom;
-      pinchLastMid = {
-        x: (pts[0].x + pts[1].x) / 2,
-        y: (pts[0].y + pts[1].y) / 2,
-      };
-      return;
-    }
-    if (isPinching) return;
-
-    colorCanvas.setPointerCapture(e.pointerId);
-
-    // Pan mode (✋ button, Space+drag, or middle-mouse drag)
-    if (state.panMode || state.spacePressed || isMiddleMouse) {
-      isPanningDrag = true;
-      panLastPt = { x: e.clientX, y: e.clientY };
-      return;
-    }
-
-    const pt = getCanvasPoint(e);
-
+  function startSinglePointerAction(pt, clientX, clientY) {
     if (state.tool === 'fill') {
-      performFill(pt.x, pt.y, e.clientX, e.clientY);
+      performFill(pt.x, pt.y, clientX, clientY);
       return;
     }
 
     if (state.tool === 'sticker') {
-      stampSticker(pt.x, pt.y, e.clientX, e.clientY);
+      stampSticker(pt.x, pt.y, clientX, clientY);
       return;
     }
 
@@ -1756,6 +1738,7 @@
     }
 
     state.isDrawing = true;
+    strokeStartTime = performance.now();
     state.lastPt = pt;
     if (state.tool === 'neon') {
       state.neonPoints = [pt];
@@ -1774,6 +1757,72 @@
     if (useStroke && state.hasActiveRegionMask) {
       applyRegionClipToStroke();
     }
+  }
+
+  function handlePointerDown(e) {
+    const isMiddleMouse = e.pointerType === 'mouse' && e.button === 1;
+    if (e.button !== 0 && !isMiddleMouse && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch-to-zoom AND 2-finger pan simultaneously!
+    if (activePointers.size >= 2) {
+      const justStarted = performance.now() - strokeStartTime < 220;
+      cancelActiveStroke(justStarted);
+      isPanningDrag = false;
+      isPinching = true;
+      const pts = Array.from(activePointers.values());
+      pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStartZoom = state.zoom;
+      pinchLastMid = {
+        x: (pts[0].x + pts[1].x) / 2,
+        y: (pts[0].y + pts[1].y) / 2,
+      };
+      return;
+    }
+
+    // Ignore stray single-finger touches right after finishing a pinch
+    if (isPinching || performance.now() < pinchCooldownUntil) return;
+
+    try {
+      colorCanvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+
+    // Pan mode (✋ button, Space+drag, or middle-mouse drag)
+    if (state.panMode || state.spacePressed || isMiddleMouse) {
+      isPanningDrag = true;
+      panLastPt = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    const pt = getCanvasPoint(e);
+
+    // For touchscreens, wait briefly (70ms) so a 2-finger pinch never triggers accidental paint/fill!
+    if (e.pointerType === 'touch') {
+      clearPendingTouch();
+      const pointerId = e.pointerId;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      pendingTouch = {
+        pointerId,
+        pt,
+        clientX,
+        clientY,
+        timer: setTimeout(() => {
+          if (!pendingTouch || pendingTouch.pointerId !== pointerId) return;
+          if (activePointers.size === 1 && !isPinching) {
+            const p = pendingTouch;
+            pendingTouch = null;
+            startSinglePointerAction(p.pt, p.clientX, p.clientY);
+          } else {
+            pendingTouch = null;
+          }
+        }, 70),
+      };
+      return;
+    }
+
+    startSinglePointerAction(pt, e.clientX, e.clientY);
   }
 
   function handlePointerMove(e) {
@@ -1806,6 +1855,16 @@
       return;
     }
 
+    // If a single touch moved clearly while waiting in the 70ms pinch window, start drawing immediately
+    if (pendingTouch && pendingTouch.pointerId === e.pointerId && activePointers.size === 1) {
+      const moved = Math.hypot(e.clientX - pendingTouch.clientX, e.clientY - pendingTouch.clientY);
+      if (moved > 10) {
+        const p = pendingTouch;
+        clearPendingTouch();
+        startSinglePointerAction(p.pt, p.clientX, p.clientY);
+      }
+    }
+
     updateBrushCursor(e);
     if (!state.isDrawing) return;
     e.preventDefault();
@@ -1830,14 +1889,31 @@
 
   function handlePointerUp(e) {
     activePointers.delete(e.pointerId);
-    if (activePointers.size < 2) {
-      isPinching = false;
-      pinchLastMid = null;
+
+    if (isPinching) {
+      clearPendingTouch();
+      if (activePointers.size < 2) {
+        pinchLastMid = null;
+      }
+      if (activePointers.size === 0) {
+        isPinching = false;
+        pinchCooldownUntil = performance.now() + 140;
+      }
+      return;
     }
+
     if (isPanningDrag) {
       isPanningDrag = false;
       panLastPt = null;
       return;
+    }
+
+    // Quick single-finger tap (e.g. Fill or Sticker) lifted before the 70ms window -> run immediately!
+    if (pendingTouch && pendingTouch.pointerId === e.pointerId) {
+      const p = pendingTouch;
+      clearPendingTouch();
+      startSinglePointerAction(p.pt, p.clientX, p.clientY);
+      if (!state.isDrawing) return;
     }
 
     if (!state.isDrawing) return;
