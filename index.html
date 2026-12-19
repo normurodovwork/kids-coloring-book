@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Волшебная раскраска — Детская студия</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">🎨</div>
+        <div class="brand-text">
+          <h1>Волшебная раскраска</h1>
+          <span id="currentPageLabel" class="page-subtitle">Русалочка на рифе</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <button id="openGalleryBtn" class="btn btn-primary btn-gallery" type="button" title="Выбрать другую картинку">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Картинки</span>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="undoBtn" class="btn btn-icon" type="button" title="Отменить (Ctrl+Z)" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+        </button>
+        <button id="redoBtn" class="btn btn-icon" type="button" title="Вернуть (Ctrl+Y)" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+        </button>
+        <button id="clearBtn" class="btn btn-icon btn-danger-soft" type="button" title="Очистить рисунок">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        </button>
+        <button id="soundBtn" class="btn btn-icon is-active" type="button" title="Звуки включены" aria-pressed="true">
+          <svg id="soundOnIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="soundOffIcon" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button id="fullscreenBtn" class="btn btn-icon" type="button" title="На весь экран" aria-pressed="false">
+          <svg id="fsEnterIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          <svg id="fsExitIcon" class="hidden" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+        </button>
+        <button id="printBtn" class="btn btn-icon" type="button" title="Распечатать">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        </button>
+        <button id="saveBtn" class="btn btn-success" type="button" title="Сохранить рисунок как картинку">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Сохранить</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Layout -->
+    <main class="studio">
+      <!-- Left Sidebar: Tools & Brush Size -->
+      <aside class="panel tools-panel" aria-label="Инструменты рисования">
+        <div class="panel-title">Инструменты</div>
+        <div class="tools-grid" id="toolsGrid">
+          <button class="tool-btn is-active" data-tool="fill" type="button" title="Заливка области">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+            </span>
+            <span class="tool-label">Заливка</span>
+          </button>
+
+          <button class="tool-btn" data-tool="brush" type="button" title="Мягкая кисточка">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/></svg>
+            </span>
+            <span class="tool-label">Кисть</span>
+          </button>
+
+          <button class="tool-btn" data-tool="marker" type="button" title="Яркий фломастер">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+            </span>
+            <span class="tool-label">Фломастер</span>
+          </button>
+
+          <button class="tool-btn" data-tool="crayon" type="button" title="Восковой мелок">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            </span>
+            <span class="tool-label">Мелок</span>
+          </button>
+
+          <button class="tool-btn" data-tool="sticker" type="button" title="Наклейки — украшай рисунок стикерами">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M14 3v4a2 2 0 0 0 2 2h4"/><path d="M8 13h.01"/><path d="M16 13h.01"/><path d="M10 16s.8 1 2 1c1.3 0 2-1 2-1"/></svg>
+            </span>
+            <span class="tool-label">Наклейки</span>
+          </button>
+
+          <button class="tool-btn" data-tool="sparkle" type="button" title="Блёстки и звёздочки">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>
+            </span>
+            <span class="tool-label">Блёстки</span>
+          </button>
+
+          <button class="tool-btn" data-tool="eraser" type="button" title="Ластик — стирает только краску">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            </span>
+            <span class="tool-label">Ластик</span>
+          </button>
+
+          <button class="tool-btn" data-tool="eyedropper" type="button" title="Пипетка — взять цвет с рисунка">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+            </span>
+            <span class="tool-label">Пипетка</span>
+          </button>
+        </div>
+
+        <button id="stayInsideToggle" class="stay-inside-btn is-active" type="button" aria-pressed="true" title="Кисть и мелки не будут выходить за чёрные контуры">
+          <span class="stay-inside-left">
+            <span class="stay-inside-icon" aria-hidden="true">🛡️</span>
+            <span class="stay-inside-text">
+              <strong>За края</strong>
+              <small id="stayInsideStatus">Включено</small>
+            </span>
+          </span>
+          <span class="toggle-pill" aria-hidden="true"><span class="toggle-knob"></span></span>
+        </button>
+
+        <div class="divider"></div>
+
+        <div class="size-section">
+          <div class="panel-title">Размер</div>
+          <div class="size-presets" id="sizePresets">
+            <button class="size-dot" data-size="10" type="button" title="Маленький">
+              <span style="width: 8px; height: 8px;"></span>
+            </button>
+            <button class="size-dot is-active" data-size="24" type="button" title="Средний">
+              <span style="width: 14px; height: 14px;"></span>
+            </button>
+            <button class="size-dot" data-size="44" type="button" title="Большой">
+              <span style="width: 21px; height: 21px;"></span>
+            </button>
+            <button class="size-dot" data-size="72" type="button" title="Огромный">
+              <span style="width: 28px; height: 28px;"></span>
+            </button>
+          </div>
+          <input id="sizeSlider" class="size-slider" type="range" min="4" max="90" value="24" aria-label="Толщина кисти" />
+        </div>
+      </aside>
+
+      <!-- Center: Coloring Canvas Stage -->
+      <section class="canvas-workspace" aria-label="Холст для раскрашивания">
+        <div class="canvas-viewport" id="canvasViewport">
+          <div class="canvas-frame" id="canvasFrame">
+            <canvas id="colorCanvas" width="1024" height="1024"></canvas>
+            <canvas id="strokeCanvas" width="1024" height="1024"></canvas>
+            <canvas id="lineArtCanvas" width="1024" height="1024"></canvas>
+            <div id="brushCursor" class="brush-cursor hidden" aria-hidden="true"></div>
+            <div id="canvasLoader" class="canvas-loader hidden">
+              <div class="spinner"></div>
+              <span>Загружаем картинку...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sticker Picker Floating Bar (visible when Sticker tool is active) -->
+        <div id="stickerBar" class="sticker-bar hidden" aria-label="Выбор наклейки"></div>
+
+        <div class="zoom-bar" aria-label="Масштаб холста">
+          <button id="zoomOutBtn" class="zoom-btn" type="button" title="Уменьшить">−</button>
+          <button id="zoomResetBtn" class="zoom-label" type="button" title="Сбросить масштаб">100%</button>
+          <button id="zoomInBtn" class="zoom-btn" type="button" title="Увеличить">+</button>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Color Palette + Custom Color Picker -->
+      <aside class="panel colors-panel" aria-label="Палитра цветов">
+        <div class="panel-title">Цвета</div>
+
+        <!-- Active Color & Custom Color Picker Trigger -->
+        <div class="active-color-row">
+          <div class="active-color-preview" id="activeColorPreview" title="Выбранный цвет"></div>
+          <button id="openColorPickerBtn" class="btn-custom-color" type="button" title="Выбрать абсолютно любой цвет">
+            <span class="color-wheel-icon" aria-hidden="true"></span>
+            <span>Любой цвет</span>
+          </button>
+        </div>
+
+        <!-- Preset Vibrant Palette -->
+        <div class="swatch-grid" id="swatchGrid" role="radiogroup" aria-label="Основные цвета"></div>
+
+        <div class="divider"></div>
+
+        <!-- Fill Pattern / Style Selector -->
+        <div class="pattern-section">
+          <div class="panel-subtitle">Узор заливки</div>
+          <div class="pattern-grid" id="patternGrid" role="radiogroup" aria-label="Узор для заливки">
+            <button class="pattern-btn is-active" data-pattern="solid" type="button" title="Сплошной цвет">
+              <span class="pat-preview pat-solid"></span>
+            </button>
+            <button class="pattern-btn" data-pattern="gradient" type="button" title="Красивый градиент">
+              <span class="pat-preview pat-gradient"></span>
+            </button>
+            <button class="pattern-btn" data-pattern="dots" type="button" title="Горошек">
+              <span class="pat-preview pat-dots"></span>
+            </button>
+            <button class="pattern-btn" data-pattern="stars" type="button" title="Звёздочки">
+              <span class="pat-preview pat-stars">★</span>
+            </button>
+            <button class="pattern-btn" data-pattern="hearts" type="button" title="Сердечки">
+              <span class="pat-preview pat-hearts">♥</span>
+            </button>
+            <button class="pattern-btn" data-pattern="stripes" type="button" title="Полоски">
+              <span class="pat-preview pat-stripes"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Recently Picked Custom Colors -->
+        <div class="recent-section">
+          <div class="panel-subtitle">Мои цвета</div>
+          <div class="recent-grid" id="recentColorsGrid"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Custom Color Picker Modal / Popover -->
+  <div id="colorPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="colorPickerTitle">
+    <div class="modal-card color-picker-card">
+      <div class="modal-header">
+        <h2 id="colorPickerTitle">Выбери любой цвет</h2>
+        <button class="modal-close" id="closeColorPickerBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="color-picker-body">
+        <div class="sv-box-wrap">
+          <canvas id="svCanvas" width="280" height="200"></canvas>
+          <div id="svThumb" class="sv-thumb"></div>
+        </div>
+        <div class="hue-slider-wrap">
+          <canvas id="hueCanvas" width="280" height="26"></canvas>
+          <div id="hueThumb" class="hue-thumb"></div>
+        </div>
+        <div class="picker-footer-row">
+          <div class="picker-preview-group">
+            <div id="pickerPreviewSwatch" class="picker-preview-swatch"></div>
+            <input id="hexColorInput" class="hex-input" type="text" maxlength="7" value="#FF4D6D" aria-label="HEX код цвета" />
+            <label class="native-picker-btn" title="Системная палитра">
+              <span>🎨</span>
+              <input id="nativeColorInput" type="color" value="#FF4D6D" />
+            </label>
+          </div>
+          <button id="applyCustomColorBtn" class="btn btn-primary" type="button">Выбрать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gallery Modal -->
+  <div id="galleryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="galleryTitle">
+    <div class="modal-card gallery-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="galleryTitle">Выбери раскраску</h2>
+          <p class="modal-desc">Темы: русалки, морские животные, принцессы и волшебный мир</p>
+        </div>
+        <button class="modal-close" id="closeGalleryBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="gallery-quick-actions">
+        <button id="blankCanvasBtn" class="btn btn-secondary btn-sm" type="button">
+          <span>📄</span>
+          <span>Чистый лист</span>
+        </button>
+        <label class="btn btn-primary btn-sm upload-label">
+          <span>📁</span>
+          <span>Загрузить картинку</span>
+          <input id="uploadImageInput" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+
+      <div class="category-tabs" id="categoryTabs">
+        <button class="cat-tab is-active" data-category="all" type="button">✨ Все</button>
+        <button class="cat-tab" data-category="mine" type="button">🖼️ Мои рисунки</button>
+        <button class="cat-tab" data-category="mermaids" type="button">🧜‍♀️ Русалки</button>
+        <button class="cat-tab" data-category="sea" type="button">🐬 Морские</button>
+        <button class="cat-tab" data-category="princesses" type="button">👑 Принцессы</button>
+        <button class="cat-tab" data-category="magic" type="button">🦄 Волшебство</button>
+        <button class="cat-tab" data-category="pets" type="button">🐱 Питомцы</button>
+        <button class="cat-tab" data-category="space" type="button">🚀 Космос</button>
+        <button class="cat-tab" data-category="vehicles" type="button">🚗 Транспорт</button>
+      </div>
+
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </div>
+  </div>
+
+  <!-- Clear Confirmation Modal -->
+  <div id="clearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+    <div class="modal-card confirm-card">
+      <div class="confirm-emoji">🧽</div>
+      <h2 id="clearTitle">Очистить весь рисунок?</h2>
+      <p>Все краски на этой картинке сотрутся, и можно будет раскрасить её заново.</p>
+      <div class="confirm-actions">
+        <button id="cancelClearBtn" class="btn btn-secondary" type="button">Оставить</button>
+        <button id="confirmClearBtn" class="btn btn-danger" type="button">Да, очистить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confetti Canvas -->
+  <canvas id="confettiCanvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
